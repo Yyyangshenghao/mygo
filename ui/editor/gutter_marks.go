@@ -201,9 +201,11 @@ func fillSegment(p *ui.Painter, a, b ui.Point, width float32, col style.Color) {
 // gutterMarkTip returns the tooltip of the mark under x, y, in the
 // editor's coordinates, or of the hint (GutterMarkHint) on a line
 // without such a mark, and the box of the mark on its row, which the
-// tooltip's anchor covers.
+// tooltip's anchor covers. Over the scope headers pinned to the top of
+// the view there is none: a press there goes to the header's line, not to
+// the mark of the line under them.
 func (ed *editor) gutterMarkTip(x, y float32) (string, ui.Rect) {
-	if len(ed.o.gutterMarks) == 0 && len(ed.o.outerMarks) == 0 && ed.o.markHint.Tooltip == "" || x < 0 || x > ed.gutterW || y < 0 || y >= ed.viewH {
+	if len(ed.o.gutterMarks) == 0 && len(ed.o.outerMarks) == 0 && ed.o.markHint.Tooltip == "" || x < 0 || x > ed.gutterW || y < ed.stickyHeight() || y >= ed.viewH {
 		return "", ui.Rect{}
 	}
 	_, cy := ed.toContent(x, y)

@@ -821,6 +821,60 @@ func (l *ListElement[T, K]) ExtendTo(i int) {
 	l.ch.extend(i, false)
 }
 
+// Cursor returns the keys of the row the keys move from and of the one
+// Shift extends the choice from, anchor, and false before there is one:
+// for a list made again to take up where this one was (SetCursor), as a
+// table is when its columns change. It does so without SelectMany too,
+// where they are the same row.
+func (l *ListElement[T, K]) Cursor() (row, anchor K, ok bool) {
+	i, ok := l.ch.cursor()
+	if !ok {
+		return row, anchor, false
+	}
+	row = l.ch.key(i)
+	if p := l.ch.pivotAt(); l.ch.set != nil && l.ch.pivoted && p >= 0 && p < l.ch.count() {
+		return row, l.ch.key(p), true
+	}
+	return row, row, true
+}
+
+// SetCursor makes the row of key row the one the keys move from, and that
+// of key anchor the one Shift extends the choice from, as if the user had
+// chosen from one to the other. The rows chosen and the scrolling stay as
+// they are. It does nothing without SelectMany, or when no item has the
+// key row; without an item of the key anchor, Shift extends from row.
+func (l *ListElement[T, K]) SetCursor(row, anchor K) {
+	if !l.Valid() || l.ch.set == nil {
+		return
+	}
+	at, from := -1, -1
+	for i := range l.ch.count() {
+		if l.ch.skipped(i) {
+			continue
+		}
+		switch k := l.ch.key(i); {
+		case k == row:
+			at = i
+			if k == anchor {
+				from = i
+			}
+		case k == anchor:
+			from = i
+		}
+		if at >= 0 && from >= 0 {
+			break
+		}
+	}
+	if at < 0 {
+		return
+	}
+	if from < 0 {
+		from = at
+	}
+	l.ch.place(at, from)
+	l.c.e.mark(l.id, dirtyAccess)
+}
+
 // OnActivate runs fn with the item of a row double clicked, or chosen
 // when Enter is pressed.
 func (l *ListElement[T, K]) OnActivate(fn func(item T)) *ListElement[T, K] {

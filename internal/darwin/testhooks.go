@@ -783,6 +783,13 @@ func TestWebViewInWindow(handle uintptr, webView int) bool {
 	return send(v.web, "window") == w.win
 }
 
+// TestSurfaceHasKeyboard reports whether the surface of the native window
+// is its first responder, which takes the keys once it is the key window.
+func TestSurfaceHasKeyboard(handle uintptr) bool {
+	w := theBackend.byNSWindow[id(handle)]
+	return w != nil && w.surface != nil && send(w.win, "firstResponder") == w.surface.view
+}
+
 // TestTabFocusesLinks reports whether Tab reaches links and form controls
 // that are not text fields in a window's page.
 func TestTabFocusesLinks(handle uintptr) bool {

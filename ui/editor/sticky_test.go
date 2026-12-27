@@ -5,6 +5,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/egoist/mygo/style"
 )
@@ -62,6 +63,29 @@ func TestStickyHeaderClickGoesToItsLine(t *testing.T) {
 	}
 	if ct.st.CursorPos().Line != 0 {
 		t.Fatal("the press moved the caret")
+	}
+}
+
+// The marks of the lines the pinned headers cover show no tooltip there:
+// a press goes to the header's line. Below the band they do.
+func TestStickyHeadersCoverTheMarksTooltips(t *testing.T) {
+	ct := newEditorTest(t, "go", stickySource)
+	ed := &ct.st.ed
+	for line := range 6 {
+		ct.st.GutterMarks = append(ct.st.GutterMarks, GutterMark{Line: line, Color: style.RGB(200, 40, 40), Tooltip: "mark"})
+	}
+	lh := ed.view.lineHeight
+	ct.st.SetScrollY(float64(lh) * 2)
+	ct.tt.Frame()
+	if ed.stickyHeight() != 2*lh {
+		t.Fatalf("pinned %v", ed.sticky)
+	}
+	for row, want := range []bool{false, false, true} {
+		ct.tt.Move(6, lh*(float32(row)+0.5))
+		ct.tt.Advance(time.Second)
+		if got := slices.Contains(ct.tt.Texts(), "mark"); got != want {
+			t.Errorf("over row %d the tooltip shows: %v, want %v", row, got, want)
+		}
 	}
 }
 

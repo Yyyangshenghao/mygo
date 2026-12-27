@@ -2099,18 +2099,11 @@ func (ch *choice[K]) cursor() (int, bool) {
 // lead makes item i the one the keys move from, and with pivot the one
 // Shift chooses from, and shows it.
 func (ch *choice[K]) lead(i int, pivot bool) {
-	k := ch.key(i)
-	ch.at, ch.atKey, ch.ok = i, k, true
-	if ch.led != nil {
-		ch.led.Set(true)
+	if ch.sel != nil && ch.set == nil && ch.sel.Peek() != ch.key(i) {
+		// The choice, not only where the keys move from.
+		ch.dirty = true
 	}
-	if ch.sel != nil {
-		if ch.set == nil && ch.sel.Peek() != k {
-			// The choice, not only where the keys move from.
-			ch.dirty = true
-		}
-		ch.sel.Set(k)
-	}
+	ch.moveTo(i)
 	if pivot {
 		ch.setPivot(i)
 	}
@@ -2118,6 +2111,28 @@ func (ch *choice[K]) lead(i int, pivot bool) {
 		ch.show(i)
 	}
 	ch.notify()
+}
+
+// moveTo makes item i the one the keys move from.
+func (ch *choice[K]) moveTo(i int) {
+	k := ch.key(i)
+	ch.at, ch.atKey, ch.ok = i, k, true
+	if ch.led != nil {
+		ch.led.Set(true)
+	}
+	if ch.sel != nil {
+		ch.sel.Set(k)
+	}
+}
+
+// place makes item i the one the keys move from and item p the one Shift
+// chooses from, as an extension from p to i leaves them, without choosing
+// or showing anything.
+func (ch *choice[K]) place(i, p int) {
+	ch.moveTo(i)
+	ch.setPivot(p)
+	ch.span = i - p
+	ch.rangeSet = nil
 }
 
 // notify runs the collection's OnChange once the user changed what is

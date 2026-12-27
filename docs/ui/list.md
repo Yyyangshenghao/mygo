@@ -111,6 +111,10 @@ what is around it, as the list's own `OnPointer`, as before 1.0.
   the row there. With `Select` set too, `sel` holds the anchor/lead key.
   `list.ExtendTo(i)` chooses the rows from the one Shift extends from to
   row `i`, as a Shift-click on it does, for keys of the app's own.
+  `list.Cursor()` returns the keys of the row the keys move from and of the
+  one Shift extends from, and `list.SetCursor(row, anchor)` sets both,
+  leaving the rows chosen and the scrolling alone: with them a list made
+  again, as a table whose columns changed, takes up where the last one was.
 - `OnActivate(fn)` runs `fn(item)` on a double click or when Enter is pressed
   on the chosen row.
 - `RowLabel(fn)` names items for assistive technology and enables type-ahead

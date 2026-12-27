@@ -218,6 +218,94 @@ func TestExtendToFromPivot(t *testing.T) {
 	}
 }
 
+// SetCursor takes a list made again up where another was: the keys and
+// Shift go on as they would have there, the choice and the scrolling left
+// alone.
+func TestSetCursorTakesUpAnotherList(t *testing.T) {
+	for _, c := range []struct {
+		name        string
+		first, last string // clicked, then with Shift
+		key         Key
+		mods        Modifiers
+	}{
+		{"down", "Row 2", "Row 5", KeyDown, 0},
+		{"up", "Row 2", "Row 5", KeyUp, 0},
+		{"extend", "Row 2", "Row 5", KeyDown, Shift},
+		{"shrink", "Row 2", "Row 5", KeyUp, Shift},
+		{"extend up", "Row 5", "Row 2", KeyUp, Shift},
+		{"shrink up", "Row 5", "Row 2", KeyDown, Shift},
+		{"one", "Row 4", "", KeyDown, Shift},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			press := func(rebuild bool) []int {
+				set, made := NewSet[int](), NewSignal(0)
+				var l *ListElement[int, int]
+				tt := NewTester(func() {
+					DynamicOn(made.Get, func(int) {
+						l = List(ints(10), self, textRow).RowHeight(20).SelectMany(set)
+					})
+				}, 300, 400)
+				defer tt.Close()
+				tt.Click(c.first)
+				if c.last != "" {
+					r, _ := tt.Find(c.last)
+					tt.Press(r.Center(), Shift)
+					tt.Release(r.Center())
+				}
+				if rebuild {
+					row, anchor, ok := l.Cursor()
+					if !ok {
+						t.Fatal("no cursor after a click")
+					}
+					before := chosenKeys(set)
+					made.Set(1)
+					tt.Frame()
+					l.SetCursor(row, anchor)
+					if got := chosenKeys(set); !slices.Equal(got, before) {
+						t.Fatalf("SetCursor changed the choice from %v to %v", before, got)
+					}
+					l.Focus()
+					tt.Frame()
+				}
+				tt.Key(c.mods, c.key)
+				return chosenKeys(set)
+			}
+			if got, want := press(true), press(false); !slices.Equal(got, want) {
+				t.Errorf("chose %v, want %v as in the list never made again", got, want)
+			}
+		})
+	}
+}
+
+// SetCursor finds the rows by their keys, and leaves the list alone when
+// the row is not there.
+func TestSetCursorOfRowsGone(t *testing.T) {
+	set := NewSet(3)
+	items := NewSignalFunc([]int{9, 8, 7, 3, 2}, nil)
+	var l *ListElement[int, int]
+	tt := NewTester(func() {
+		l = List(items, self, textRow).RowHeight(20).SelectMany(set)
+	}, 300, 400)
+	defer tt.Close()
+	if _, _, ok := l.Cursor(); ok {
+		t.Fatal("a cursor before the keys were on a row")
+	}
+	l.SetCursor(42, 3)
+	if _, _, ok := l.Cursor(); ok {
+		t.Fatal("a cursor on a row that is not there")
+	}
+	l.SetCursor(3, 42)
+	if row, anchor, ok := l.Cursor(); !ok || row != 3 || anchor != 3 {
+		t.Fatalf("the cursor is on %d from %d (%v), want 3 from 3", row, anchor, ok)
+	}
+	l.SetCursor(3, 8)
+	items.Set([]int{1, 9, 8, 7, 3, 2})
+	tt.Frame()
+	if row, anchor, _ := l.Cursor(); row != 3 || anchor != 8 {
+		t.Fatalf("after the items moved: on %d from %d, want 3 from 8", row, anchor)
+	}
+}
+
 // Shift extends from the row clicked last, though the app's bindings run
 // on every change of the choice.
 func TestPivotKeptAcrossRebuilds(t *testing.T) {
