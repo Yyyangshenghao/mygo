@@ -107,6 +107,8 @@ ui.Table(files, File.Key, cols, fileCell).HeaderCell(func(cell ui.Element, col i
 })
 ```
 
+`HeaderHeight(h)` 把表头设为 `h` 高，用于标题之外还有内容的表头，例如标题下方的列类型或注释；行保持自己的高度。它可以跟随信号，只在有更多内容时变高。
+
 ## 菜单
 
 `HeaderMenu(fill)` 为表头提供上下文菜单，打开时由 `fill(m, col)` 填充；`CellMenu(fill)` 为单元格提供上下文菜单，由 `fill(m, item, col)` 填充。在可选择多行的表格中（`SelectMany`），右键单击未选中的行会单独选中它，让菜单作用于选中的行，与 Finder 一样；`MenuKeepsSelection()` 让选中的行保持不变。只选择一行时（`Select`），右键单击不选择任何行。

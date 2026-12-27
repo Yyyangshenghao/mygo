@@ -355,6 +355,45 @@ func TestTableRowHeight(t *testing.T) {
 	}
 }
 
+// HeaderHeight makes the header, its cells and what is under it follow the
+// height given, also as it changes and scrolled sideways, and leaves the
+// rows theirs.
+func TestTableHeaderHeight(t *testing.T) {
+	names := []string{"a.txt", "b.txt", "c.txt"}
+	cols := []TableColumn{{Title: "Name", Width: 200, Frozen: true}, {Title: "Kind", Width: 200}, {Title: "Size", Width: 200}}
+	plain, ptb := tableOf(cols, names, 420, nil)
+	was, _ := rowBox((*ptb).Rows, 0)
+	if h := head(t, plain, "Name"); h.H != 32 {
+		t.Fatalf("the header is %v high by default, want 32", h.H)
+	}
+	height := NewSignal[float32](46)
+	tt, tb := tableOf(cols, names, 420, func(tb *TableElement[int, int]) { tb.VirtualColumns().HeaderHeight(height) })
+	check := func(when string, want float32) {
+		t.Helper()
+		top := head(t, tt, "Name").Y
+		for _, c := range cols {
+			if h := head(t, tt, c.Title); h.H != want || h.Y != top {
+				t.Errorf("%s: %s's header at %+v, want it %v high", when, c.Title, h, want)
+			}
+		}
+		for i := range names {
+			r, ok := rowBox((*tb).Rows, i)
+			if !ok || r.H != was.H || r.Y != was.Y+want-32+float32(i)*was.H {
+				t.Errorf("%s: row %d at %+v, want it %v high under a header of %v", when, i, r, was.H, want)
+			}
+		}
+	}
+	check("at first", 46)
+	tt.Scroll(Point{100, 80}, 150, 0)
+	check("scrolled sideways", 46)
+	height.Set(60)
+	tt.Frame()
+	check("grown", 60)
+	height.Set(32)
+	tt.Frame()
+	check("back", 32)
+}
+
 // RoundRows rounds the rows' corners.
 func TestTableRoundRows(t *testing.T) {
 	sel := NewSignal(1)

@@ -117,7 +117,9 @@ type TableElement[T any, K comparable] struct {
 	Element
 	// Rows is the list of the table's rows, to scroll it or ask what shows.
 	Rows *ListElement[T, K]
-	t    *tableCore
+	// headRow is the header, which HeaderHeight sizes.
+	headRow Element
+	t       *tableCore
 	// sort is the order Sort gave, and by SortBy's, which the headers
 	// follow.
 	sort *Signal[*Signal[SortOrder]]
@@ -189,6 +191,7 @@ func Table[T any, K comparable, V ListValue[T]](items V, key func(T) K, columns 
 	e.x(tb.id).access = func(a *platform.AccessNode) { a.ColCount = n }
 	tb.Children(func() {
 		head := c.add(kindBox).baseStyle(tableHeadStyle.get()).Role(RoleRow)
+		tb.headRow = head
 		t.head = t.newStrip(head.id, true)
 		for k := range n {
 			j := t.order()[k]
@@ -489,6 +492,15 @@ func (el Element) Sort(dir SortDirection) Element {
 // content. The header past the columns opens it with col -1.
 func (tb *TableElement[T, K]) HeaderMenu(fill func(m *Menu, col int)) *TableElement[T, K] {
 	tb.headerMenu = fill
+	return tb
+}
+
+// HeaderHeight makes the header h high, rather than 8 units of the theme's
+// Spacing: for headers saying more than their title (HeaderCell), as a
+// column's type or comment under it. It can follow signals; the rows keep
+// their height.
+func (tb *TableElement[T, K]) HeaderHeight[V style.NumberValue](h V) *TableElement[T, K] {
+	tb.headRow.Style(style.Height(h))
 	return tb
 }
 

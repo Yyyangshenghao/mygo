@@ -152,6 +152,10 @@ ui.Table(files, File.Key, cols, fileCell).HeaderCell(func(cell ui.Element, col i
 })
 ```
 
+`HeaderHeight(h)` makes the header `h` high, for one saying more than its
+title, as a column's type or comment under it; the rows keep their height.
+It can follow a signal, to grow only while there is more to say.
+
 ## Menus
 
 `HeaderMenu(fill)` gives the headers a context menu, which `fill(m, col)`
