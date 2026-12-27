@@ -96,6 +96,19 @@ it scrolls as with all of them. It needs a `Width` for every column, else
 the table builds them all. The headers are built whole, and the cell
 builder is not called for a column out of view.
 
+### Drawing the cells
+
+`ui.DrawnTable(items, key, columns)` is a table that draws its cells itself
+instead of making elements of them, for many narrow columns to scroll
+smoothly. `Cells(styles, look)` says what they show: `look` runs as the
+signals it reads change, and returns the function giving each cell in view a
+`ui.TableCell`: its text, style, colors and mark. `CellLines(color)` parts the
+cells with lines, `CellOver(at, fn)` shows elements over one cell, and
+`ScrollToColumn(col)` brings a column into view. Rows have one height, every
+column needs a `Width` for only those in view to be drawn, and the headers are
+made as their columns come into view. In a test, `Tester.TableCell(row, col)`
+and `TableCells()` return the cells in view.
+
 ## Sorting
 
 Pass a `*ui.Signal[ui.SortOrder]` to `Sort(order)`. Clicking a `Sortable`

@@ -66,6 +66,10 @@ ui.Table(files, File.Key, cols, fileCell).Columns(saved)
 
 `VirtualColumns()` 让每行只构建视图中的列以及两侧各半个表格宽度的列，就像表格只构建视图中的行一样；其他列是与其等宽的空块，因此滚动时如同所有列都在。它需要每一列都有 `Width`，否则表格会构建所有列。表头总是完整构建，视图外的列不会调用单元格构建函数。
 
+### 由表格绘制单元格
+
+`ui.DrawnTable(items, key, columns)` 自己绘制单元格，而不是为它们创建元素，窄列很多时滚动更流畅。`Cells(styles, look)` 说明单元格显示什么：`look` 在它读取的信号变化时重新运行，返回的函数为视图中的每个单元格给出 `ui.TableCell`，即文字、样式、颜色和标记。`CellLines(color)` 在单元格之间画线，`CellOver(at, fn)` 在一个单元格上显示元素，`ScrollToColumn(col)` 滚动到某一列。所有行高度相同；每一列都有 `Width` 时才只绘制视图中的列；表头在所属的列进入视图时才创建。测试中用 `Tester.TableCell(row, col)` 和 `TableCells()` 读取视图中的单元格。
+
 ## 排序
 
 把一个 `*ui.Signal[ui.SortOrder]` 传给 `Sort(order)`。单击 `Sortable` 列的表头，会把 `order` 设为该列的 `ID` 并升序排列（`Descending: false`）；再次单击则翻转 `Descending`。表头显示一个向上或向下的箭头，并把排序状态报告给辅助技术。可排序的表头也能用 Tab 到达，按 Enter 或 Space 按它排序。

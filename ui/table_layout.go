@@ -65,6 +65,9 @@ type tableCore struct {
 	// look styles a cell made in a row.
 	keep func(j int) bool
 	look func(s *tableStrip, j int)
+	// drawnWidth returns how wide the cells of column j of a DrawnTable
+	// are, for fit.
+	drawnWidth func(j int) float32
 }
 
 // tableGeom is where the columns go in a row: by their place, from the
@@ -383,6 +386,16 @@ type tableStrip struct {
 	placing                     bool
 	// look is how a row choosing cells shows them (CellSelect).
 	look *cellLook
+	// over reports what goes over the cell of a column of a DrawnTable's
+	// row (CellOver, and a tip), whose strip holds nothing else: overs
+	// counts its changes, overAs that made, and overAt says for the
+	// columns made whether CellOver's is. makeTip makes the tip of a
+	// column's cell, and tip is the one made.
+	over          func(j int) (over, tip bool)
+	overs, overAs int
+	overAt        map[int]bool
+	makeTip       func(j int) nodeID
+	tip           nodeID
 }
 
 // newStrip makes the strip of holder, the header or a row.
@@ -467,6 +480,8 @@ func (s *tableStrip) Place(w, h float32) {
 	madeBefore := len(s.made)
 	if t.virtCols && !s.header {
 		s.window(g, sx)
+	} else if s.header && s.make != nil {
+		s.windowHead(g, sx)
 	}
 	if s.linked != t.ver {
 		s.relink()
@@ -664,6 +679,10 @@ func (s *tableStrip) relink() {
 // cursor's), and removes the others. A table with a column sharing the
 // room left makes them all.
 func (s *tableStrip) window(g *tableGeom, sx float32) {
+	if s.over != nil {
+		s.windowOver()
+		return
+	}
 	t := s.t
 	e := t.e
 	n := len(t.ord)
@@ -721,6 +740,30 @@ func (s *tableStrip) window(g *tableGeom, sx float32) {
 			if s.cells[j] == 0 && t.keep(j) {
 				s.make(j, true)
 			}
+		}
+	}
+}
+
+// windowHead makes the headers of the columns in view that are not made,
+// those pinned, and the next on each side, for Tab to reach. Those made
+// stay, for what holds the focus, is dragged or has a popover by it:
+// scrolled out of view, they cost next to nothing.
+func (s *tableStrip) windowHead(g *tableGeom, sx float32) {
+	t := s.t
+	n := len(t.ord)
+	if len(s.made) == n {
+		return
+	}
+	lo, hi := t.frozenN, n
+	if g.allW {
+		x0, x1 := sx+t.frozenW, sx+s.w
+		lo += sort.Search(n-t.frozenN, func(i int) bool { k := t.frozenN + i; return g.x[k]+g.w[k] > x0 })
+		hi = t.frozenN + sort.Search(n-t.frozenN, func(i int) bool { return g.x[t.frozenN+i] >= x1 })
+		lo, hi = max(lo-1, t.frozenN), min(hi+1, n)
+	}
+	for k := range n {
+		if j := t.ord[k]; s.cells[j] == 0 && (k < t.frozenN || k >= lo && k < hi) {
+			s.make(j, true)
 		}
 	}
 }
@@ -871,8 +914,13 @@ func (t *tableCore) fit(j int) {
 		}
 	}
 	measure(t.head.cells[j])
-	for _, s := range t.strips {
-		measure(s.cells[j])
+	if t.drawnWidth == nil {
+		for _, s := range t.strips {
+			measure(s.cells[j])
+		}
+	}
+	if t.drawnWidth != nil {
+		w = max(w, t.drawnWidth(j))
 	}
 	ver := t.ver
 	t.setWidth(j, w)

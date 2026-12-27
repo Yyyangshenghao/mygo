@@ -868,6 +868,12 @@ func (e *engine) focusesAsRow(id nodeID) bool {
 // accessAction does what assistive technology, or plugins/automation,
 // asked of a node, as the pointer or keyboard would.
 func (e *engine) accessAction(ev platform.SurfaceEvent) {
+	if row, col, ok := e.drawnCellAt(ev.ID); ok {
+		if d := e.more().drawn[e.n(row).parent]; d != nil {
+			e.handle(func() { d.cellAction(row, col, ev.Action) })
+		}
+		return
+	}
 	if ev.ID&linkNodeID != 0 && ev.ID&pageNodeID == 0 {
 		// A link of a RichText.
 		if spanLinkAction != nil {

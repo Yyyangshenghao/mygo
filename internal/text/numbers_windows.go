@@ -47,3 +47,16 @@ func (e *dwrite) shapeASCII(text []rune, style Style, spans []Span, width float3
 func (e *dwrite) shapeOne(text []rune, style Style) []shapedLine {
 	return e.shapeText(text, style, nil, 0, false, false)
 }
+
+// dwPieceKey is a text format of characters put together (pieceLine), with
+// the features over it.
+type dwPieceKey struct {
+	format   formatKey
+	features string
+}
+
+func (e *dwrite) piecesOf(style Style) *pieceFont {
+	family, custom := e.family(style.Family)
+	key := formatKey{style.Family, family, custom, style.weight(), style.Italic, style.FontSize(), style.Lang}
+	return e.pieces.of(dwPieceKey{key, style.Features}, true)
+}

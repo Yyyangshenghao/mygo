@@ -432,6 +432,9 @@ type dwrite struct {
 	fonts map[fontKey]*Font
 	// ascii holds what text formats shape short printable ASCII into.
 	ascii map[formatKey]*asciiFont
+	// pieces holds what the texts of styles are put together from
+	// (pieceLine).
+	pieces keptPieces[dwPieceKey]
 	// wholes are the texts wrapping lately, shaped into one line, wrapFonts
 	// what wrapping them keeps for text formats (wrapWhole), textSeed seeds
 	// the hashes of their keys, and frame counts the frames.
@@ -2851,6 +2854,7 @@ func (e *dwrite) fontCount() int { return len(e.fonts) }
 func (e *dwrite) forgetFonts() {
 	clear(e.fonts)
 	clear(e.ascii)
+	clear(e.pieces)
 	clear(e.wholes)
 	clear(e.wrapFonts)
 	for face, plain := range e.plain {

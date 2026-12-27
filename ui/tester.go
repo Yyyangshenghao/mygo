@@ -574,7 +574,9 @@ func runSpansMatch(spans []Span, want string) bool {
 func (t *Tester) Find(s string) (Rect, bool) {
 	id := t.find(s)
 	if id == 0 {
-		return Rect{}, false
+		// A cell a DrawnTable draws.
+		c, ok := t.drawnText(s)
+		return c.TextBounds, ok
 	}
 	return t.e.windowRect(t.e.shownBox(id)), true
 }
@@ -591,6 +593,10 @@ func (t *Tester) Find(s string) (Rect, bool) {
 func (t *Tester) Click(s string) error {
 	id, err := t.clickTarget(s)
 	if err != nil {
+		if at, ok := t.drawnPoint(s); ok {
+			t.ClickAt(at)
+			return nil
+		}
 		return err
 	}
 	t.ClickAt(t.e.windowRect(t.e.shownBox(id)).Center())
@@ -866,6 +872,10 @@ func (t *Tester) Focus(s string) error {
 func (t *Tester) RightClick(s string) error {
 	id, err := t.rightClickTarget(s)
 	if err != nil {
+		if at, ok := t.drawnPoint(s); ok {
+			t.RightClickAt(at)
+			return nil
+		}
 		return err
 	}
 	t.RightClickAt(t.e.windowRect(t.e.shownBox(id)).Center())
@@ -1015,6 +1025,14 @@ func (t *Tester) Texts() []string {
 		}
 		if n.kind == kindText {
 			out = append(out, e.texts[id])
+		}
+		if d := e.more().drawn[id]; d != nil {
+			d.eachDrawn(func(c drawnCell) bool {
+				if c.cell.Text != "" && !c.shown.Empty() {
+					out = append(out, c.cell.Text)
+				}
+				return true
+			})
 		}
 		for c := n.first; c != 0; c = e.n(c).next {
 			walk(c)

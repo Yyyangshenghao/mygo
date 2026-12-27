@@ -464,6 +464,9 @@ type coreText struct {
 	textSeed maphash.Seed
 	// ascii holds what fonts shape short printable ASCII strings into (shapeASCII).
 	ascii map[numberKey]*asciiFont
+	// pieces holds what the texts of styles are put together from
+	// (pieceLine).
+	pieces keptPieces[ctPieceKey]
 	// wrapFonts holds what wrapping keeps for fonts (wrapKept).
 	wrapFonts map[uintptr]*wrapFont
 	frame     uint64
@@ -2161,6 +2164,7 @@ func (e *coreText) forgetPrimary() {
 	clear(e.attrs)
 	e.releaseShaping()
 	clear(e.ascii)
+	clear(e.pieces)
 	clear(e.wrapFonts)
 }
 
@@ -2181,6 +2185,7 @@ func (e *coreText) forgetFonts() {
 	clear(e.oblique)
 	clear(e.bands)
 	clear(e.ascii)
+	clear(e.pieces)
 	clear(e.wrapFonts)
 	e.dropScratch()
 }

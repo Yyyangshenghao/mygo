@@ -164,6 +164,15 @@ func (tb *TableElement[T, K]) cellRow(r *vrow[T, K], s *tableStrip) {
 			tb.styleCell(s, j)
 		}
 	})
+	tb.cellPresses(r, func() bool { return s.look.st.on })
+}
+
+// cellPresses has row r choose the cells the pointer presses, on
+// reporting whether it is chosen.
+func (tb *TableElement[T, K]) cellPresses(r *vrow[T, K], on func() bool) {
+	t := tb.t
+	e := t.e
+	l := tb.Rows
 	// A right-click on a cell out of the block chooses it, alone, for the
 	// menu to act on it; on one in the block, it keeps the block.
 	x := e.x(r.node)
@@ -187,7 +196,7 @@ func (tb *TableElement[T, K]) cellRow(r *vrow[T, K], s *tableStrip) {
 			return
 		}
 		j := tb.columnAt(e.pointer)
-		if j >= 0 && s.look.st.on && tb.inBlock(j) {
+		if j >= 0 && on() && tb.inBlock(j) {
 			return
 		}
 		l.ch.choose(i)

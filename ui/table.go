@@ -150,6 +150,8 @@ type TableElement[T any, K comparable] struct {
 	held    bool
 	heldID  string
 	heldAll bool
+	// drawn is what a DrawnTable draws its cells by, nil for a Table.
+	drawn *drawnTable[T, K]
 }
 
 // Table returns a table of items under a header of columns, a row for
@@ -176,6 +178,11 @@ type TableElement[T any, K comparable] struct {
 //		}
 //	}).Sort(app.sort).Select(app.chosen)
 func Table[T any, K comparable, V ListValue[T]](items V, key func(T) K, columns []TableColumn, cell func(item T, col int)) *TableElement[T, K] {
+	return newTable(items, key, columns, cell)
+}
+
+// newTable makes a Table, or with a nil cell a DrawnTable.
+func newTable[T any, K comparable, V ListValue[T]](items V, key func(T) K, columns []TableColumn, cell func(item T, col int)) *TableElement[T, K] {
 	c := cur()
 	e := c.e
 	tb := &TableElement[T, K]{
@@ -193,9 +200,32 @@ func Table[T any, K comparable, V ListValue[T]](items V, key func(T) K, columns 
 		head := c.add(kindBox).baseStyle(tableHeadStyle.get()).Role(RoleRow)
 		tb.headRow = head
 		t.head = t.newStrip(head.id, true)
-		for k := range n {
-			j := t.order()[k]
-			tb.header(c, j)
+		if cell == nil {
+			// Made as their columns come into view.
+			owner := reactive.CurrentOwner()
+			t.head.make = func(j int, _ bool) nodeID {
+				var own *reactive.Owner
+				mk := func() { own = reactive.NewRoot() }
+				if owner != nil {
+					owner.Run(mk)
+				} else {
+					mk()
+				}
+				own.Run(func() {
+					tb.header(c, j)
+					if h := tb.heads[j]; tb.headCell != nil {
+						c.in(h.id, 0, func() { tb.headCell(h, j) })
+					}
+				})
+				id := t.head.cells[j]
+				e.x(id).owner = own
+				return id
+			}
+		} else {
+			for k := range n {
+				j := t.order()[k]
+				tb.header(c, j)
+			}
 		}
 		head.Placer(t.head)
 		head.ContextMenu(func(m *Menu) {
@@ -233,6 +263,10 @@ func Table[T any, K comparable, V ListValue[T]](items V, key func(T) K, columns 
 		rows.v.dropped = func(r *vrow[T, K]) { delete(t.strips, r.node) }
 		rows.v.mount = func(r *vrow[T, K]) {
 			rows.mountRow(r)
+			if tb.drawn != nil {
+				tb.drawnRow(r)
+				return
+			}
 			if tb.section != nil && tb.section(r.item) {
 				// A section's header spans the columns, cell making it as
 				// column 0.
@@ -277,6 +311,9 @@ func Table[T any, K comparable, V ListValue[T]](items V, key func(T) K, columns 
 				tb.cellRow(r, s)
 			}
 			Element{c: c, id: r.node, gen: e.n(r.node).gen}.Placer(s)
+		}
+		if cell == nil {
+			tb.startDrawn()
 		}
 		rows.ch.rangeTracked = itemsHaveRevision[T](items)
 		bindItems(rows.Valid, items, rows.setItems)
@@ -610,6 +647,9 @@ func (tb *TableElement[T, K]) RoundRows() *TableElement[T, K] {
 // the section at the top stays there while the rows of its section scroll
 // under it.
 func (tb *TableElement[T, K]) Header(fn func(item T) bool) *TableElement[T, K] {
+	if tb.drawn != nil {
+		panic("ui: a DrawnTable has no section headers (Header)")
+	}
 	tb.section = fn
 	tb.Rows.Header(fn)
 	return tb

@@ -670,6 +670,11 @@ type System struct {
 	starts     []int
 	advances   []float32
 	ellipsized []rune
+	// pieceGlyphs, pieceRuns and pieceLines are pieceLine's, reused.
+	pieceGlyphs []Glyph
+	pieceRuns   []shapedRun
+	pieceLines  []shapedLine
+	noPieces    bool // for tests to compare with the system's
 	// marks caches the width of the ellipsis of each style.
 	marks map[markKey]float32
 	// justify is justifyLine once UseJustify was called, so that apps
@@ -2460,7 +2465,17 @@ func (s *System) paragraph(out []Line, p Params, spans []Span, runes []rune, sta
 			shaped, hy, hyText, wrapped = lines[:k], fhy, full, true
 		}
 	}
-	if len(text) > 0 && !wrapped {
+	whole := false // laid out on one line from its characters
+	if len(text) > 0 && len(all) == 0 && len(after) == 0 && !rtl && !continues && (start == 0 || maxLines != 1) && start+len(text) == end && hy == nil {
+		var l shapedLine
+		if l, truncated, whole = s.pieceLine(text, p, width, maxLines); whole {
+			shaped, maxLines = append(s.pieceLines[:0], l), 0
+			s.pieceLines = shaped[:0]
+		} else {
+			truncated = false
+		}
+	}
+	if len(text) > 0 && !wrapped && !whole {
 		shaped = s.breakLines(text, p.Style, spans, width, indent, rtl, p.NoBreakWords, p.BreakAll, hy)
 		if p.Balance && width > 0 && len(shaped) > 1 && !(maxLines > 0 && len(shaped) > maxLines) {
 			shaped = s.balance(text, p, spans, width, indent, rtl, hy, shaped)

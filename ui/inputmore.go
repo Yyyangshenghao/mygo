@@ -29,6 +29,8 @@ type inputExt struct {
 // inputState is what the features of input and focus beyond the
 // engine's own keep of the window (engine.inputs).
 type inputState struct {
+	// drawn are the lists drawing their rows' cells (DrawnTable).
+	drawn map[nodeID]drawnCells
 	// focusBinds are the bindings of FocusBind, by signal; leaving counts
 	// the elements with OnFocusLeave.
 	focusBinds map[any]any

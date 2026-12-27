@@ -46,3 +46,19 @@ func (e *coreText) shapeASCII(text []rune, style Style, spans []Span, width floa
 func (e *coreText) shapeOne(text []rune, style Style) []shapedLine {
 	return e.shapeText(text, style, nil, 0, false, false)
 }
+
+// ctPieceKey is a font of characters put together (pieceLine), with what
+// else shapes them.
+type ctPieceKey struct {
+	font           uintptr
+	italic         bool
+	features, lang string
+}
+
+func (e *coreText) piecesOf(style Style) *pieceFont {
+	font := e.ctFont(style)
+	if font == 0 {
+		return nil
+	}
+	return e.pieces.of(ctPieceKey{font, style.Italic, style.Features, style.Lang}, false)
+}
