@@ -480,7 +480,7 @@ func (p *Painter) node(id nodeID, ox, oy float32, prevBase, curBase [3]int32, pr
 		e.stats.Reused++
 		return
 	}
-	if p.reuse && prevOK && n.painted && clean && whole && (n.first == 0 || len(p.holes) == 0) && p.copyMoved(n, prevBase, x-n.px, y-n.py) {
+	if p.reuse && prevOK && n.painted && clean && whole && (n.first == 0 || len(p.holes) == 0) && p.copyMoved(n, prevBase, x, y) {
 		// Moved by whole device pixels, as the rows of a list or the
 		// lines of an editor scrolling: what it painted, translated.
 		n.opA, n.glA, n.stA = start[0]-curBase[0], start[1]-curBase[1], start[2]-curBase[2]
@@ -575,16 +575,28 @@ func (p *Painter) flowVisible(fi *flowIndex, ox, oy float32) (int, int) {
 	return visA, visB
 }
 
+// pixelMove allows for float32 error from converting snapped offsets
+// back to DIPs and adding a node's local position before painting.
+func pixelMove(from, to, scale float32) (float32, bool) {
+	d := (float64(to) - float64(from)) * float64(scale)
+	pixel := math.Round(d)
+	// Bound the allowance at large coordinates, where the distance
+	// may genuinely be fractional.
+	tolerance := min(max(math.Abs(float64(from)), math.Abs(float64(to)))*float64(scale)*0x1p-22, 0.001)
+	return float32(pixel), math.Abs(d-pixel) <= tolerance
+}
+
 // copyMoved appends what n painted in the last scene translated by (dx,
 // dy) DIPs, and reports whether it could: only by whole device pixels,
 // where painting anew would paint the same pixels, and for what moves by
 // translating its rectangles and glyphs alone.
-func (p *Painter) copyMoved(n *node, prevBase [3]int32, dx, dy float32) bool {
+func (p *Painter) copyMoved(n *node, prevBase [3]int32, x, y float32) bool {
 	if p.xf.Set {
 		return false
 	}
-	px, py := dx*p.scale, dy*p.scale
-	if px != round(px) || py != round(py) || px == 0 && py == 0 {
+	px, pxOK := pixelMove(n.px, x, p.scale)
+	py, pyOK := pixelMove(n.py, y, p.scale)
+	if !pxOK || !pyOK || px == 0 && py == 0 {
 		return false
 	}
 	op0, gl0 := prevBase[0]+n.opA, prevBase[1]+n.glA

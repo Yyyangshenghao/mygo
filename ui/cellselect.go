@@ -630,7 +630,7 @@ func (tb *TableElement[T, K]) revealColumn(j int) {
 	}
 	left := float32(0)
 	if v.side != nil {
-		left = v.side.left(v.w, e.rtlAt(v.id))
+		left = v.side.left(v.w, v.e.scale, e.rtlAt(v.id))
 	}
 	v.revealSide(l-left+x, g.w[k], false)
 }

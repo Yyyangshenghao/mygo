@@ -461,7 +461,7 @@ func (s *tableStrip) Place(w, h float32) {
 	g := t.geom(rowW)
 	sx := float32(0)
 	if t.side != nil {
-		sx = t.side.sx
+		sx = t.side.offset(t.rowsW(), e.scale)
 	}
 	s.s, s.w, s.h, s.rowW = sx, w, h, rowW
 	madeBefore := len(s.made)
@@ -535,6 +535,21 @@ func (s *tableStrip) put(j int, x, w, W, h float32, rtl bool) {
 	}
 	if m := &s.t.move; s.header && m.moving && m.col == j {
 		x += m.dx
+	} else if s.header {
+		e := s.t.e
+		n := e.n(id)
+		l, top, _, _ := e.style(n.parent).edges()
+		oldX := n.x - l
+		// The header and its scrolling wrap clip their cells. A cell
+		// staying outside the clip only needs its logical position
+		// updated, for focus and assistive technology to reveal it.
+		// Leave newly visible cells and changed sizes to normal layout.
+		if n.laid && n.w == w && n.h == h && n.y == top &&
+			n.flags&(flagMoving|flagEntering|flagPosed) == 0 &&
+			(x+w < 0 && oldX+w < 0 || x > W && oldX > W) {
+			n.x = l + x
+			return
+		}
 	}
 	s.t.placeNode(id, x, 0, w, h)
 }

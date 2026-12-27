@@ -40,6 +40,8 @@ import (
 // not fit, while the wait alone no longer holds a light one from building once
 // the screen has room.
 type frameCost struct {
+	measure bool
+	gpuTook []time.Duration
 	// queries holds the timestamps of the last frames: next is where the next
 	// frame's go, and each is busy until it was read.
 	queries [4]frameQuery
@@ -331,6 +333,9 @@ func (q *frameQuery) cost(gpu time.Duration, gpuOK bool) (time.Duration, bool) {
 // ahead for refreshes after it ends. Count the GPU work even then, and the
 // full (bounded) cost of consecutive stalls or frames that already do not fit.
 func (c *frameCost) sample(main, gpuTime time.Duration) {
+	if c.measure && len(c.gpuTook) < 1000 {
+		c.gpuTook = append(c.gpuTook, gpuTime)
+	}
 	stall := c.period > 0 && main > 2*c.period
 	filtered := stall && !c.stalled && c.estimate > 0 && c.fits()
 	if filtered {

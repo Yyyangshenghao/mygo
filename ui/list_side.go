@@ -1,6 +1,10 @@
 package ui
 
-import "github.com/egoist/mygo/style"
+import (
+	"math"
+
+	"github.com/egoist/mygo/style"
+)
 
 // sideScroll is how a virtual container whose rows are wider than its
 // view (RowWidth) scrolls them sideways: by its own offset, as it scrolls
@@ -28,14 +32,25 @@ type sideScroll struct {
 // room returns how far the rows of v scroll sideways.
 func (s *sideScroll) room(w float32) float32 { return max(s.rowW-w, 0) }
 
-// left returns how far the rows' left is left of the view's.
-func (s *sideScroll) left(w float32, rtl bool) float32 {
-	m := s.room(w)
-	s.sx = max(min(s.sx, m), 0)
-	if rtl {
-		return m - s.sx
+// offset is where the rows show, in DIPs from their start. Keep sx
+// unrounded so the wheel and the scrollbar can still reach their targets.
+func (s *sideScroll) offset(w, scale float32) float32 {
+	room := s.room(w)
+	s.sx = max(min(s.sx, room), 0)
+	// At the far end, round out so the last column clears the clip.
+	if room > 0 && s.sx == room {
+		return float32(math.Ceil(float64(room*scale))) / scale
 	}
-	return s.sx
+	return round(s.sx*scale) / scale
+}
+
+// left returns how far the rows' left is left of the view's.
+func (s *sideScroll) left(w, scale float32, rtl bool) float32 {
+	off := s.offset(w, scale)
+	if rtl {
+		return s.room(w) - off
+	}
+	return off
 }
 
 // by scrolls the rows of v by dx DIPs to the right (their content going
@@ -74,9 +89,9 @@ func (s *sideScroll) scrollBy(v sideView, dx float32) bool { return s.by(v, dx) 
 // follow moves the content of the elements going with the rows as far as
 // the rows went: right to left, both are laid out from their right.
 func (s *sideScroll) follow(e *engine, w float32, rtl bool) {
-	shift := s.left(w, rtl)
+	shift := s.offset(w, e.scale)
 	if rtl {
-		shift -= s.room(w)
+		shift = -shift
 	}
 	k := 0
 	for _, el := range s.with {
@@ -93,8 +108,8 @@ func (s *sideScroll) follow(e *engine, w float32, rtl bool) {
 	}
 	clear(s.with[k:])
 	s.with = s.with[:k]
-	if s.moved != nil && s.told != s.sx {
-		s.told = s.sx
+	if s.moved != nil && s.told != shift {
+		s.told = shift
 		s.moved()
 	}
 }
@@ -143,10 +158,20 @@ type sideRevealer interface{ revealX(x, w float32) }
 // scroll sideways.
 func (v *virtual[T, K]) barX() (off, content, view float64) {
 	s := v.side
-	if s == nil || s.room(v.w) == 0 {
+	if s == nil {
 		return 0, 0, 0
 	}
-	return float64(s.left(v.w, v.e.rtlAt(v.id))), float64(s.rowW), float64(v.w)
+	room := s.room(v.w)
+	if room == 0 {
+		return 0, 0, 0
+	}
+	// Dragging the thumb uses differences from this offset to reach the
+	// exact point on the track, before it is snapped for display.
+	x := max(0, min(s.sx, room))
+	if v.e.rtlAt(v.id) {
+		x = room - x
+	}
+	return float64(x), float64(s.rowW), float64(v.w)
 }
 
 // endReach calls a list's EndReached as the user's scrolling brings the
@@ -231,7 +256,7 @@ func (l *ListElement[T, K]) ScrollX() float32 {
 	if l.v.side == nil {
 		return 0
 	}
-	return l.v.side.sx
+	return l.v.side.offset(l.v.w, l.v.e.scale)
 }
 
 // EndReached runs fn once the user's scrolling (the wheel, a touchpad,

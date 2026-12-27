@@ -26,6 +26,9 @@ type wheelGlide struct {
 // its own offsets rather than the node's: the notches of a wheel glide
 // through them.
 type wheeler interface {
+	wheelInput(dx, dy float32) (float32, float32)
+	scrollAxes(dx, dy float32) (bool, bool)
+
 	// notch returns how far a notch of dx, dy scrolls the rows, 0, 0
 	// where they cannot move; wheelAt returns where they are scrolled,
 	// wheelEnd how far down they go, and wheelBy scrolls them, reporting

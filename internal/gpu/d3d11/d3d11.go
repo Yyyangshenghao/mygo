@@ -370,8 +370,9 @@ type Renderer struct {
 	wake           func()
 	// cost is what the last frames cost (latency.go), and wakeLater runs wake on
 	// the main thread, once the screen has room for the frame Ready held back.
-	cost      frameCost
-	wakeLater func()
+	cost        frameCost
+	presentTook time.Duration
+	wakeLater   func()
 	// uncapped tells that frames present without waiting for the display
 	// (uncapped.go), and tearing that they present with tearing. While the
 	// window changes size, uncapped, unpresented tells that the frame drawn
@@ -2146,6 +2147,10 @@ func (r *Renderer) present(sync uintptr) error {
 func (r *Renderer) show(sync uintptr) error {
 	params := r.presentParams()
 	flags := r.presentFlags(sync)
+	if r.cost.measure {
+		at := time.Now()
+		defer func() { r.presentTook += time.Since(at) }()
+	}
 	hr := presentCall(r.swapChain, sync, flags, params)
 	if flags&presentDoNotWait != 0 && uint32(hr) == dxgiErrorInvalidCall {
 		// A swap chain that takes no DXGI_PRESENT_DO_NOT_WAIT presents

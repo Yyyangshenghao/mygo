@@ -839,6 +839,12 @@ func (h *windowHost) event(ev platform.SurfaceEvent) bool {
 			h.requestFrame()
 		}
 	}
+	if e.perf != nil && (e.perf.on || e.perf.done < perfReports) && ev.Kind == platform.PointerScroll {
+		at := time.Now()
+		took := e.event(ev)
+		e.perf.scrolled(e, &ev, time.Since(at))
+		return took
+	}
 	took := e.event(ev)
 	return took
 }
@@ -927,12 +933,23 @@ func (h *windowHost) present(s *scene.Scene) {
 	}
 	// Moving layers on whole pixels: copied, not resampled, every frame.
 	h.soft.Snap = true
+	var at, drawn time.Time
+	measuring := h.e.perf != nil && h.e.perf.on
+	if measuring {
+		at = time.Now()
+	}
 	damage := h.soft.Render(s)
+	if measuring {
+		drawn = time.Now()
+	}
 	m := &h.soft.Image
 	if d, ok := h.conn.Surface.(platform.DamageSurface); ok {
 		d.PresentDamage(m.Pix, m.Stride, m.W, m.H, damage)
 	} else {
 		h.conn.Surface.PresentPixels(m.Pix, m.Stride, m.W, m.H)
+	}
+	if measuring {
+		h.e.perf.drew(drawn.Sub(at), time.Since(drawn))
 	}
 	h.refreshPresented()
 }

@@ -226,7 +226,7 @@ func Table[T any, K comparable, V ListValue[T]](items V, key func(T) K, columns 
 		rows.v.side = t.side
 		t.rowsW = func() float32 { return rows.v.w }
 		rows.v.laidRow = func(r *vrow[T, K]) {
-			if s := t.strips[r.node]; s != nil && s.follows() && (s.s != t.side.sx || t.virtCols && s.view != rows.v.w) {
+			if s := t.strips[r.node]; s != nil && s.follows() && (s.s != t.side.offset(rows.v.w, e.scale) || t.virtCols && s.view != rows.v.w) {
 				e.x(r.node).virt.layout(false)
 			}
 		}

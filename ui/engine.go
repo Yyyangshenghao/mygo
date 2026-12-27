@@ -546,7 +546,9 @@ type engine struct {
 	// in, which it skips elsewhere (lifter).
 	hitLift nodeID
 	// fstats measures frames for MYGO_FRAME_STATS, nil while it is unset.
-	fstats  *frameStats
+	fstats *frameStats
+	// perf measures scrolling for MYGO_PERF_REPORT, nil while it is unset.
+	perf    *perfRecord
 	gesture pointerGesture
 	// looked is the source of the value dragged whose copy paints now
 	// with its DragLook, which look is, merged over its style
@@ -898,6 +900,7 @@ func newEngine(h host) *engine {
 	if on {
 		e.fstats = newFrameStats(threshold)
 	}
+	e.perf = newPerfRecord()
 	if newTouch != nil {
 		e.touch = newTouch(e)
 	}
@@ -1082,6 +1085,7 @@ func (e *engine) frame(now time.Time) {
 	}
 	defer e.ctx.enter()()
 	e.fstats.begin(e)
+	e.perf.begin(e)
 	e.now = now
 	if e.styles.due() {
 		e.sweepStyles()
@@ -1148,6 +1152,7 @@ func (e *engine) frame(now time.Time) {
 		return
 	}
 	e.fstats.lap(phaseAnimate)
+	e.perf.lap(phaseAnimate)
 	if inspectorBuilt && e.insp != nil {
 		e.insp.frameStart()
 	}
@@ -1168,6 +1173,7 @@ func (e *engine) frame(now time.Time) {
 		e.snap.laid()
 	}
 	e.fstats.lap(phaseLayout)
+	e.perf.lap(phaseLayout)
 	if inspectorBuilt && e.insp != nil {
 		e.insp.laidOut()
 	}
@@ -1217,6 +1223,7 @@ func (e *engine) frame(now time.Time) {
 		return
 	}
 	e.fstats.lap(phasePaint)
+	e.perf.lap(phasePaint)
 	if e.needsFrame() {
 		// What the frame itself started moving, as an element that moved
 		// in the layout.
@@ -1224,6 +1231,7 @@ func (e *engine) frame(now time.Time) {
 	}
 	e.host.present(e.prev)
 	e.fstats.lap(phasePresent)
+	e.perf.lap(phasePresent)
 	if len(e.framed) > 0 || e.tracks != nil {
 		// What the frame showed, as sizes (Element.Size) and scroll
 		// places (ScrollState), is written in one batch: what reads
@@ -1258,6 +1266,7 @@ func (e *engine) frame(now time.Time) {
 		e.insp.frameEnd()
 	}
 	e.fstats.end(e)
+	e.perf.end(e)
 }
 
 // focusGone tells what follows the focus that the node holding it went
@@ -1314,6 +1323,10 @@ func (e *engine) tellAccess() {
 	e.accessDirty, e.accessDue, e.accessUrgent = false, false, false
 	e.saidNow, e.said = e.said, nil
 	if e.access {
+		if e.perf != nil && e.perf.on {
+			at := time.Now()
+			defer func() { e.perf.told(time.Since(at), 0, 0) }()
+		}
 		e.accessToldAt = e.clock()
 		// Made in the memory of the tree told before the last, which the
 		// host let go of as it was told the last.
@@ -1344,7 +1357,13 @@ func (e *engine) tellAccess() {
 			e.accessSpare, e.accessTold = e.accessTold, t
 			e.accessDerivedTold, e.accessDerivedNew = e.accessDerivedNew, e.accessDerivedTold[:0]
 			e.accessTelling = true
-			e.host.updateAccessibility(t)
+			if e.perf != nil && e.perf.on {
+				at := time.Now()
+				e.host.updateAccessibility(t)
+				e.perf.told(0, time.Since(at), len(t.Nodes))
+			} else {
+				e.host.updateAccessibility(t)
+			}
 			e.accessTelling = false
 		}
 	} else if h, ok := e.host.(announceHearer); ok && len(e.saidNow)+len(e.announcing) > 0 {

@@ -510,56 +510,43 @@ func (v *virtual[T, K]) scrollBy(dy float64) bool {
 // scroll is the container's wheel: it scrolls, and reports whether it
 // could, so that what is around it scrolls at its ends.
 func (v *virtual[T, K]) scroll(dx, dy float32) bool {
-	// The wheel, a finger or the keys take over from a ScrollTo on its
-	// way, which scrolls it in frames through scrollFor, and from the
-	// notches of a wheel on their way (wheelBy).
+	x, y := v.scrollAxes(v.wheelInput(dx, dy))
+	return x || y
+}
+
+func (v *virtual[T, K]) wheelInput(dx, dy float32) (float32, float32) {
+	if v.side != nil && v.e.mods&Shift != 0 && dx == 0 {
+		return dy, 0
+	}
+	return dx, dy
+}
+
+func (v *virtual[T, K]) scrollAxes(dx, dy float32) (bool, bool) {
+	// Direct scrolling takes over from a ScrollTo and a wheel glide.
 	v.e.stopScroll(v.id)
 	v.e.stopWheel(v.id)
-	v.dropRetained()
-	if v.side != nil {
-		if v.e.mods&Shift != 0 && dx == 0 {
-			// Shift turns the wheel sideways.
-			dx, dy = dy, 0
-		}
-		if dx != 0 && v.side.scrollBy(v, dx) {
-			v.noteUser()
-			return true
-		}
-	}
-	if v.scrollBy(float64(dy)) {
-		v.noteUser()
-		return true
-	}
-	return false
+	return v.moveAxes(dx, dy)
 }
 
 // notch returns how far a notch of the wheel of dx, dy scrolls the rows,
-// as scroll would take it: sideways where they can go, else down, and
-// 0, 0 where they cannot move, so that what is around them scrolls.
+// as scroll would take it, and 0, 0 where they cannot move, so that what
+// is around them scrolls.
 func (v *virtual[T, K]) notch(dx, dy float32) (float32, float32) {
+	var x, y float32
 	if v.side != nil {
-		if v.e.mods&Shift != 0 && dx == 0 {
-			// Shift turns the wheel sideways.
-			dx, dy = dy, 0
+		w, rtl := v.sideView()
+		sx := dx
+		if rtl {
+			sx = -sx
 		}
-		if dx != 0 {
-			w, rtl := v.sideView()
-			sx := dx
-			if rtl {
-				sx = -sx
-			}
-			if to := max(min(v.side.sx+sx, v.side.room(w)), 0); to != v.side.sx {
-				return dx, 0
-			}
+		if to := max(min(v.side.sx+sx, v.side.room(w)), 0); to != v.side.sx {
+			x = dx
 		}
 	}
-	switch {
-	case dy == 0, v.n == 0:
-		return 0, 0
-	case dy > 0 && (!v.atEnd || v.following && v.lagFrom > 0), dy < 0 && (v.anchor > 0 || v.off > 0):
-		return 0, dy
+	if v.n > 0 && (dy > 0 && (!v.atEnd || v.following && v.lagFrom > 0) || dy < 0 && (v.anchor > 0 || v.off > 0)) {
+		y = dy
 	}
-	return 0, 0
+	return x, y
 }
 
 // wheelAt returns where the rows are scrolled, sideways as the wheel
@@ -587,18 +574,18 @@ func (v *virtual[T, K]) wheelEnd() float32 {
 // wheelBy scrolls the rows by dx, dy of the notches of a wheel on their
 // way, as scroll does, and reports whether they moved.
 func (v *virtual[T, K]) wheelBy(dx, dy float32) bool {
+	x, y := v.moveAxes(dx, dy)
+	return x || y
+}
+
+func (v *virtual[T, K]) moveAxes(dx, dy float32) (x, y bool) {
 	v.dropRetained()
-	moved := false
-	if dx != 0 && v.side != nil {
-		moved = v.side.scrollBy(v, dx)
-	}
-	if dy != 0 && v.scrollBy(float64(dy)) {
-		moved = true
-	}
-	if moved {
+	x = dx != 0 && v.side != nil && v.side.scrollBy(v, dx)
+	y = dy != 0 && v.scrollBy(float64(dy))
+	if x || y {
 		v.noteUser()
 	}
-	return moved
+	return
 }
 
 // scrollFor scrolls the rows dy down for a ScrollTo on its way, which is not
@@ -1233,7 +1220,7 @@ func (v *virtual[T, K]) layout(full bool) {
 	e.n(v.id).dirty &^= dirtyWindow
 	x0 := l
 	if v.side != nil {
-		x0 -= v.side.left(v.w, e.rtlAt(v.id))
+		x0 -= v.side.left(v.w, e.scale, e.rtlAt(v.id))
 	}
 	v.pass++
 	v.rewalk, v.walkCapped = v.walkCapped, false

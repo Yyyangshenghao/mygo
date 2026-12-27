@@ -1730,39 +1730,75 @@ func (e *engine) scroll(p Point, dx, dy float32, precise bool) (took, sideways b
 			}
 		}
 	}
+	diagonal := hdx != 0 && hdy != 0
+	// Pass on only unconsumed axes. An axis that moved at all stays
+	// with that container for this event, even if it reached an edge.
+	consume := func(x, y bool) bool {
+		took, sideways = true, sideways || x
+		if !diagonal {
+			return true
+		}
+		if x {
+			dx, hdx = 0, 0
+		}
+		if y {
+			dy, hdy = 0, 0
+		}
+		return dx == 0 && dy == 0
+	}
 	for id := hit; id != 0; id = e.n(id).parent {
 		if x := e.ext[id]; x != nil && x.onScroll != nil && x.virt != nil {
-			// A list, which scrolls its rows itself.
 			if x.snap != nil && !precise && e.snap.notch(id, 0, hdy) {
-				// One that snaps, to the next place it rests at.
 				e.tipsScrolled(id)
-				return true, false
+				return true, sideways
 			}
-			if w, ok := x.virt.(wheeler); ok && !x.appScroll && !precise && !e.reduceMotion {
-				// A wheel's notches glide, as in a scroll container; a
-				// touchpad's small moves already follow the fingers.
-				if gx, gy := w.notch(hdx, hdy); gx != 0 || gy != 0 {
-					e.tipsScrolled(id)
-					e.wheelScroll(id, gx, gy)
-					return true, gx != 0
+			if w, ok := x.virt.(wheeler); ok && !x.appScroll {
+				gx, gy := hdx, hdy
+				if !diagonal {
+					gx, gy = w.wheelInput(gx, gy)
 				}
-				if tx, ty := e.wheelTurning(id, dx, dy); tx != 0 || ty != 0 {
+				var usedX, usedY bool
+				if !precise && !e.reduceMotion {
+					gx, gy = w.notch(gx, gy)
+					if gx == 0 || gy == 0 {
+						// An axis still at its edge can reverse a pending glide.
+						tx, ty := e.wheelTurning(id, dx, dy)
+						if gx == 0 {
+							gx = tx
+						}
+						if gy == 0 {
+							gy = ty
+						}
+					}
+					usedX, usedY = gx != 0, gy != 0
+					if usedX || usedY {
+						e.wheelScroll(id, gx, gy)
+					}
+				} else {
+					e.handle(func() { usedX, usedY = w.scrollAxes(gx, gy) })
+					if (usedX || usedY) && x.snap != nil && precise {
+						e.snap.scrolled(id)
+					}
+				}
+				if usedX || usedY {
 					e.tipsScrolled(id)
-					e.wheelScroll(id, tx, ty)
-					return true, tx != 0
+					if consume(usedX, usedY) {
+						return took, sideways
+					}
+					continue
 				}
 			} else {
 				off, _, _ := x.virt.bar()
-				took := false
+				handled := false
 				fn := x.onScroll
-				e.handle(func() { took = fn(hdx, hdy) })
-				if took {
+				e.handle(func() { handled = fn(hdx, hdy) })
+				if handled {
 					e.tipsScrolled(id)
 					if x.snap != nil && precise {
 						e.snap.scrolled(id)
 					}
 					now, _, _ := x.virt.bar()
-					return true, now == off
+					return true, sideways || now == off
 				}
 			}
 		}
@@ -1789,13 +1825,13 @@ func (e *engine) scroll(p Point, dx, dy float32, precise bool) (took, sideways b
 			}
 			if !precise && e.snap != nil && e.snap.notch(id, dx, dy) {
 				// To the next place it rests at.
-				return true, dx != 0
+				return true, sideways || dx != 0
 			}
 			if !precise && !e.reduceMotion {
 				// A wheel's notches glide, as browsers scroll them; a
 				// touchpad's small moves already follow the fingers.
 				e.wheelScroll(id, dx, dy)
-				return true, dx != 0
+				return true, sideways || dx != 0
 			}
 			ox := x.scrollX
 			e.scrollBy(id, dx, dy)
@@ -1803,10 +1839,10 @@ func (e *engine) scroll(p Point, dx, dy float32, precise bool) (took, sideways b
 				e.snap.scrolled(id)
 			}
 			e.rehover()
-			return true, x.scrollX != ox
+			return true, sideways || x.scrollX != ox
 		}
 	}
-	return false, false
+	return took, sideways
 }
 
 // tipsScrolled tells the tooltips that the wheel or a touchpad scrolls
