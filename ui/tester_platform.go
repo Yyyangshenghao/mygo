@@ -20,16 +20,17 @@ type testPlatform struct {
 	// (NativeView), nil for none.
 	embed func(h uintptr, gone func()) platform.WebView
 	// drags and doubles count the moves of the window a DragWindow
-	// handle started, and the double clicks on one the window had.
-	drags, doubles int
-	bar            TitleBar
-	barChanged     func()
-	maxButton      Rect
-	dataDrag       *DraggedData
-	formats        []transfer.Format
-	glass          bool
-	material       bool
-	glassPlaced    []platform.GlassPlacement
+	// handle started, and the double clicks on one the window had,
+	// and menus the right clicks on one.
+	drags, doubles, menus int
+	bar                   TitleBar
+	barChanged            func()
+	maxButton             Rect
+	dataDrag              *DraggedData
+	formats               []transfer.Format
+	glass                 bool
+	material              bool
+	glassPlaced           []platform.GlassPlacement
 	// hidden and region are what SetWindowHidden and SetRegion set.
 	hidden bool
 	region i18n.Region
@@ -64,6 +65,7 @@ func (h *testHost) placeWebViews(list []platform.WebViewPlacement) {
 
 func (h *testHost) startDrag()             { h.plat.drags++ }
 func (h *testHost) titleBarDoubleClicked() { h.plat.doubles++ }
+func (h *testHost) titleBarMenu()          { h.plat.menus++ }
 func (h *testHost) titleBar() TitleBar     { return h.plat.bar }
 func (h *testHost) watchTitleBar(fn func()) {
 	h.plat.barChanged = fn
@@ -116,6 +118,10 @@ func (t *Tester) WindowDrags() int { return t.h.plat.drags }
 // TitleBarDoubleClicks returns how many double clicks on a DragWindow
 // handle went to the window.
 func (t *Tester) TitleBarDoubleClicks() int { return t.h.plat.doubles }
+
+// TitleBarMenus returns how many right clicks on a DragWindow handle asked
+// for the window's menu.
+func (t *Tester) TitleBarMenus() int { return t.h.plat.menus }
 
 // MaximizeButton returns where the view shows the window's maximize
 // button (Element.MaximizeButton), as the window was last told.

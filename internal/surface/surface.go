@@ -22,9 +22,11 @@ type Conn struct {
 	// Clipboard is the system clipboard.
 	Clipboard platform.Clipboard
 	// StartDrag moves the window with the pointer, for drag regions;
-	// TitleBarDoubleClicked does what a double click on a title bar does.
+	// TitleBarDoubleClicked does what a double click on a title bar does,
+	// and TitleBarMenu what a right click there does.
 	StartDrag             func()
 	TitleBarDoubleClicked func()
+	TitleBarMenu          func()
 	// ContentCorners, where it is not nil, returns the radius, in DIPs,
 	// that the content cuts its frames' corners to, as the system keeps
 	// the window's square (a transparent frameless window with a

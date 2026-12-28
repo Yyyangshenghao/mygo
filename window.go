@@ -1571,6 +1571,18 @@ func (w *Window) SetActiveAppearance(v bool) {
 	})
 }
 
+// SetTitleBarHeight changes TitleBarHeight of a window with a hidden title
+// bar, as its view zooms (ui.Context.SetZoom) and the title bar it draws
+// grows with it: the window controls fill it. Windows only: elsewhere they
+// stay where they are.
+func (w *Window) SetTitleBarHeight(h int) {
+	w.do(func(n platform.Window) {
+		if n, ok := n.(platform.TitleBarHeightWindow); ok && w.hiddenTitleBar {
+			n.SetTitleBarHeight(max(h, 0))
+		}
+	})
+}
+
 // SetWindowButtonsTheme draws the window controls of a window with a
 // hidden title bar (TitleBarStyle) for a light or a dark background,
 // whatever the app's appearance, for a page whose title bar differs from

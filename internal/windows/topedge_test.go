@@ -7,6 +7,7 @@ import (
 	"testing"
 	"unsafe"
 
+	"github.com/egoist/mygo/internal/caption"
 	"github.com/egoist/mygo/internal/platform"
 )
 
@@ -32,8 +33,8 @@ func TestTopEdgeHit(t *testing.T) {
 		{"hidden title bar without buttons, right corner", 790, 800, 800, htTopRight},
 		{"narrower than two corners", 20, 30, 30, htTopLeft},
 	} {
-		if got := topEdgeHit(c.x, c.edge, c.client, corner); got != c.want {
-			t.Errorf("%s: topEdgeHit(%d, %d, %d) = %d, want %d", c.name, c.x, c.edge, c.client, got, c.want)
+		if got := uintptr(caption.TopEdge(c.x, c.edge, c.client, corner)); got != c.want {
+			t.Errorf("%s: caption.TopEdge(%d, %d, %d) = %d, want %d", c.name, c.x, c.edge, c.client, got, c.want)
 		}
 	}
 }

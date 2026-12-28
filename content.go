@@ -49,6 +49,15 @@ func (w *Window) attachContent(content Content) {
 				w.native.TitleBarDoubleClicked()
 			}
 		},
+		TitleBarMenu: func() {
+			// As PopupMenu: its loop would hold what the event's handler
+			// batches, in every window.
+			postMain(func() {
+				if n, ok := w.native.(platform.TitleBarMenuWindow); ok {
+					n.ShowTitleBarMenu()
+				}
+			})
+		},
 		Escape:        w.escape,
 		IsDark:        func() bool { return backend().Theme().IsDark() },
 		Preferences:   func() platform.Preferences { return backend().Theme().Preferences() },

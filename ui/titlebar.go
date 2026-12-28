@@ -77,6 +77,16 @@ type windowControlHost interface {
 	titleBarDoubleClicked()
 }
 
+// titleBarMenuHost is the side of a window's host that opens the menu of a
+// title bar.
+type titleBarMenuHost interface{ titleBarMenu() }
+
+func (h *windowHost) titleBarMenu() {
+	if h.conn.TitleBarMenu != nil {
+		h.conn.TitleBarMenu()
+	}
+}
+
 func (h *windowHost) startDrag() {
 	if h.conn.StartDrag != nil {
 		h.conn.StartDrag()
@@ -93,7 +103,9 @@ func (h *windowHost) titleBarDoubleClicked() {
 // the title bar of a window with a hidden one: a press on it, or on what
 // it holds that takes no press of its own, moves the window, and a double
 // click does what one on the system's title bar does, as maximizing the
-// window (OnWindowDoubleClick changes that). A finger landing on it moves
+// window (OnWindowDoubleClick changes that). A right click where no context
+// menu opens brings the window's own menu on Windows. Under the backdrop of
+// a dialog it moves the window still. A finger landing on it moves
 // the window too, unless what it is in scrolls. The keyboard focus stays
 // where it is, as with a press on the system's title bar.
 func (el Element) DragWindow() Element {
@@ -138,11 +150,26 @@ func (e *engine) windowControls() *windowControls {
 	}
 	w := &windowControls{}
 	e.winCtl = w
-	e.dragWin = func(id nodeID, clicks int) {
+	e.dragWin = func(p Point, id nodeID, button, clicks int) bool {
+		if id == 0 {
+			id = e.underBackdrop(p)
+		}
+		if id == 0 || button > 1 || e.n(id).flags&(flagClickable|flagFocusable|flagTextInput|flagDragWindow) != flagDragWindow {
+			return false
+		}
+		if button == 1 {
+			// As the button lifts, as on the system's.
+			e.menuRelease = func(Point) {
+				if h, ok := e.host.(titleBarMenuHost); ok {
+					h.titleBarMenu()
+				}
+			}
+			return true
+		}
 		if clicks == 2 {
 			if d, ok := w.doubles[id]; ok && d.gen == e.n(id).gen {
 				e.handle(d.fn)
-				return
+				return true
 			}
 		}
 		h, ok := e.host.(windowControlHost)
@@ -153,9 +180,40 @@ func (e *engine) windowControls() *windowControls {
 		default:
 			h.startDrag()
 		}
+		return true
 	}
 	e.on(platform.DragRegionAt, func(ev platform.SurfaceEvent) bool { return e.dragRegionAt(evPoint(ev)) })
 	return w
+}
+
+// underBackdrop returns the innermost element of the view at p that takes
+// presses, where only the backdrops of dialogs lie over it: 0 on what a
+// layer shows, under an open menu or popover, which the press closes, and
+// without a dialog.
+func (e *engine) underBackdrop(p Point) nodeID {
+	modal := false
+	for i := len(e.layers) - 1; i >= 0; i-- {
+		l := e.layers[i]
+		if l.flags&layerNoInput != 0 {
+			continue
+		}
+		if l.flags&(layerModal|layerOutside) == layerOutside || e.inPanel(l, p) {
+			return 0
+		}
+		if h := e.hitAny(l.root, p, 0, 0, false); h != 0 && (h != l.root || l.flags&layerFill == 0) {
+			return 0
+		}
+		modal = modal || l.flags&layerModal != 0
+	}
+	if !modal {
+		return 0
+	}
+	for id := e.hitAny(e.root, p, 0, 0, false); id != 0; id = e.n(id).parent {
+		if e.n(id).flags&(flagClickable|flagFocusable|flagTextInput|flagDragWindow) != 0 {
+			return id
+		}
+	}
+	return 0
 }
 
 // dragRegionAt reports whether a finger landing at p moves the window, as

@@ -979,6 +979,11 @@ func (e *engine) pointerDown(p Point, button, clicks int, mods Modifiers) {
 	if e.tips != nil {
 		e.tips.pressed()
 	}
+	// The title bar moves the window with a dialog over it too, as the
+	// system's does.
+	if len(e.layers) > 0 && e.dragWin != nil && e.dragWin(p, 0, button, clicks) {
+		return
+	}
 	// A press outside the layers dismisses them, and a modal one or a
 	// menu takes it.
 	if e.pressOutside(p) {
@@ -1024,8 +1029,7 @@ func (e *engine) pointerDown(p Point, button, clicks int, mods Modifiers) {
 	})
 	// A handle that moves the window (DragWindow) and takes nothing else
 	// moves it, or does what a double click on a title bar does.
-	if target != 0 && button == 0 && e.dragWin != nil && e.n(target).flags&(flagClickable|flagFocusable|flagTextInput|flagDragWindow) == flagDragWindow {
-		e.dragWin(target, clicks)
+	if target != 0 && e.dragWin != nil && e.dragWin(p, target, button, clicks) {
 		return
 	}
 	focus := target

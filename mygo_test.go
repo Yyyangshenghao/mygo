@@ -1366,6 +1366,18 @@ func TestHiddenTitleBar(t *testing.T) {
 	if fw.Opts.TitleBarHeight != 0 {
 		t.Errorf("TitleBarHeight -1 = %d, want 0", fw.Opts.TitleBarHeight)
 	}
+
+	// The view's title bar grows as it zooms, and the controls with it.
+	w.SetTitleBarHeight(54)
+	other, plain := testWindow(t, WindowOptions{})
+	other.SetTitleBarHeight(54)
+	onMain(func() {})
+	if fw.Opts.TitleBarHeight == 54 || plain.Opts.TitleBarHeight != 0 {
+		t.Errorf("SetTitleBarHeight changed another window, or one with a title bar: %d, %d", fw.Opts.TitleBarHeight, plain.Opts.TitleBarHeight)
+	}
+	if h := fakeWindow(w).Opts.TitleBarHeight; h != 54 {
+		t.Errorf("SetTitleBarHeight(54) = %d", h)
+	}
 }
 
 func TestEval(t *testing.T) {

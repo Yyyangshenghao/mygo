@@ -316,6 +316,15 @@ func dialogPanel(c *Context, l *layer, look bool, fn func(back, panel Element)) 
 		l.panel = panel.id
 		duration := c.e.theme.DialogBackdropFade
 		if look {
+			// Below the window controls of a hidden title bar, which stay
+			// over the dialog.
+			bar := c.TitleBar()
+			back.Style(style.PaddingTop(func() float32 {
+				if h := bar.Get().Bottom; h > 0 {
+					return max(dialogMargin, h+8)
+				}
+				return dialogMargin
+			}))
 			opacity := func() float32 { return 1 }
 			if duration > 0 {
 				fade := NewAnimated(0, Animation{Duration: duration, Ease: Linear})

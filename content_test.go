@@ -867,3 +867,25 @@ func TestCurrentWindow(t *testing.T) {
 		t.Errorf("outside native UI: %p on the main thread, %p off it", outside, CurrentWindow())
 	}
 }
+
+// A right click on the title bar native UI draws opens the window's menu.
+func TestContentTitleBarMenu(t *testing.T) {
+	w := NewWindow(WindowOptions{Width: 300, Height: 200, TitleBarStyle: TitleBarHidden, Content: ui.View(func() {
+		ui.Row().DragWindow().Style(style.Width(style.Fill), style.Height(36))
+	})})
+	t.Cleanup(w.Destroy)
+	fw := fakeWindow(w)
+	onMain(func() {
+		s := fw.FakeSurface()
+		s.Frame()
+		s.Send(platform.SurfaceEvent{Kind: platform.PointerDown, X: 150, Y: 18, Button: 1, Clicks: 1})
+		s.Send(platform.SurfaceEvent{Kind: platform.PointerUp, X: 150, Y: 18, Button: 1})
+		if fw.TitleBarMenus != 0 {
+			t.Error("the menu, which waits for the user, opened inside the event")
+		}
+	})
+	onMain(func() {}) // the menu is posted
+	if fw.TitleBarMenus != 1 {
+		t.Errorf("a right click on the title bar opened %d menus", fw.TitleBarMenus)
+	}
+}

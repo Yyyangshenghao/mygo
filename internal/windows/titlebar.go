@@ -10,6 +10,7 @@ import (
 	"unsafe"
 
 	"github.com/egoist/mygo/internal/bridge"
+	"github.com/egoist/mygo/internal/caption"
 	"github.com/egoist/mygo/internal/platform"
 )
 
@@ -40,21 +41,13 @@ const (
 	captionGlyphSize   = 10
 )
 
-type captionButton int
-
-const (
-	buttonMinimize captionButton = iota
-	buttonMaximize
-	buttonClose
-)
-
-// glyph returns the button's glyph in Segoe Fluent Icons and Segoe MDL2
+// glyph returns a button's glyph in Segoe Fluent Icons and Segoe MDL2
 // Assets, which have them at the same code points.
-func (b captionButton) glyph(maximized bool) uint16 {
+func glyph(b caption.Button, maximized bool) uint16 {
 	switch b {
-	case buttonMinimize:
+	case caption.Minimize:
 		return 0xE921 // ChromeMinimize
-	case buttonMaximize:
+	case caption.Maximize:
 		if maximized {
 			return 0xE923 // ChromeRestore
 		}
@@ -63,22 +56,11 @@ func (b captionButton) glyph(maximized bool) uint16 {
 	return 0xE8BB // ChromeClose
 }
 
-// hitTest is the code WM_NCHITTEST answers over the button.
-func (b captionButton) hitTest() uintptr {
-	switch b {
-	case buttonMinimize:
-		return htMinButton
-	case buttonMaximize:
-		return htMaxButton
-	}
-	return htClose
-}
-
 // captionBar holds the window controls of a window with a hidden title bar.
 type captionBar struct {
 	w       *window
 	buttons uintptr // the buttons' window
-	shown   []captionButton
+	shown   []caption.Button
 	// hot is the index of the button under the pointer and pressed that of
 	// the button pressed, or -1.
 	hot, pressed int
@@ -94,6 +76,9 @@ type captionBar struct {
 	// comp shows the buttons in a window without a redirection bitmap,
 	// where UpdateLayeredWindow cannot (compositor.go); nil otherwise.
 	comp *compositor
+	// access shows assistive technology the buttons (captionObject), nil
+	// until it asks.
+	access *surface
 }
 
 func newCaptionBar(w *window) *captionBar {
@@ -124,6 +109,9 @@ func (c *captionBar) forget() {
 	if c.comp != nil {
 		c.comp.free()
 	}
+	if c.access != nil {
+		c.access.destroyAccess()
+	}
 	delete(c.w.b.captions, c.buttons)
 	if c.snap != 0 {
 		delete(c.w.b.captions, c.snap)
@@ -133,27 +121,37 @@ func (c *captionBar) forget() {
 // shownButtons returns the buttons of the window, left to right: close alone
 // when it can be neither minimized nor maximized, as Windows does, and none
 // when the page draws its own (HideWindowButtons).
-func (w *window) shownButtons() []captionButton {
+func (w *window) shownButtons() []caption.Button {
 	if w.opts.HideWindowButtons {
 		return nil
 	}
 	if !w.hasStyle(wsMinimizeBox) && !w.hasStyle(wsMaximizeBox) {
-		return []captionButton{buttonClose}
+		return []caption.Button{caption.Close}
 	}
-	return []captionButton{buttonMinimize, buttonMaximize, buttonClose}
+	return []caption.Button{caption.Minimize, caption.Maximize, caption.Close}
 }
 
-func (w *window) buttonEnabled(b captionButton) bool {
+func (w *window) buttonEnabled(b caption.Button) bool {
 	switch b {
-	case buttonMinimize:
+	case caption.Minimize:
 		return w.hasStyle(wsMinimizeBox)
-	case buttonMaximize:
+	case caption.Maximize:
 		return w.hasStyle(wsMaximizeBox)
 	}
 	return w.closable
 }
 
 func (w *window) titleBarHeight() int { return cmp.Or(w.opts.TitleBarHeight, captionHeight) }
+
+// SetTitleBarHeight changes the height of the title bar, and of the buttons
+// that fill it (platform.TitleBarHeightWindow).
+func (w *window) SetTitleBarHeight(h int) {
+	if h == w.opts.TitleBarHeight {
+		return
+	}
+	w.opts.TitleBarHeight = h
+	w.captionChanged()
+}
 
 func (w *window) TitleBar() platform.TitleBar {
 	if w.caption == nil || w.fullScreen || len(w.shownButtons()) == 0 {
@@ -207,6 +205,9 @@ func (c *captionBar) layout() {
 		placeSnap(c, dpi)
 	}
 	c.paint()
+	if c.access != nil {
+		c.tellAccess()
+	}
 }
 
 func (c *captionBar) activate(active bool) {
@@ -233,34 +234,18 @@ func (c *captionBar) indexAt(lp uintptr) int {
 	procScreenToClient.Call(c.buttons, uintptr(unsafe.Pointer(&pt)))
 	dpi := dpiOf(c.w.hwnd)
 	bw := toPx(captionButtonWidth, dpi)
-	if pt.X < 0 || pt.Y < 0 || pt.Y >= toPx(c.w.titleBarHeight(), dpi) || bw <= 0 {
-		return -1
-	}
-	if i := int(pt.X / bw); i < len(c.shown) {
-		return i
-	}
-	return -1
+	return caption.ButtonAt(pt.X, pt.Y, bw, toPx(c.w.titleBarHeight(), dpi), len(c.shown))
 }
 
-func (c *captionBar) click(b captionButton) {
+func (c *captionBar) click(b caption.Button) {
 	w := c.w
 	if !w.buttonEnabled(b) {
 		return
 	}
-	cmd := uintptr(scClose)
-	switch b {
-	case buttonMinimize:
-		cmd = scMinimize
-	case buttonMaximize:
-		cmd = scMaximize
-		if w.IsMaximized() {
-			cmd = scRestore
-		}
-	}
 	// Sent, as the system's buttons do: one posted right after a maximize
 	// never reached the window. OnClose may keep the window open, or it
 	// closes during the call.
-	procSendMessageW.Call(w.hwnd, wmSysCommand, cmd, 0)
+	procSendMessageW.Call(w.hwnd, wmSysCommand, uintptr(b.Command(w.IsMaximized())), 0)
 }
 
 // message handles a message of the buttons' window; ok false lets
@@ -271,9 +256,13 @@ func (c *captionBar) message(hwnd uintptr, m uint32, wp, lp uintptr) (uintptr, b
 		return handleSnap(c, m, lp)
 	}
 	switch m {
+	case wmGetObject:
+		if captionObject != nil {
+			return captionObject(c, wp, lp)
+		}
 	case wmNCHitTest:
 		if i := c.indexAt(lp); i >= 0 && w.buttonEnabled(c.shown[i]) {
-			return c.shown[i].hitTest(), true
+			return uintptr(c.shown[i].Hit()), true
 		}
 		return htClient, true
 	case wmNCMouseMove:
@@ -314,57 +303,28 @@ func (c *captionBar) message(hwnd uintptr, m uint32, wp, lp uintptr) (uintptr, b
 	return 0, false
 }
 
-// rgba is a color with straight alpha.
-type rgba struct{ r, g, b, a uint8 }
-
-// Windows 11's close button is red on hover, and Windows 10's a brighter red.
-var (
-	closeRed11 = rgba{0xC4, 0x2B, 0x1C, 0xFF}
-	closeRed10 = rgba{0xE8, 0x11, 0x23, 0xFF}
-)
-
-// colors returns the backplate and glyph colors of the i-th button, after
-// Windows' own: the glyph in the appearance's text color, fainter while the
-// window is inactive or the button disabled; on hover and press a backplate
-// of the glyph's color at 10% and 20%, or red behind a white glyph for
-// close. At rest the backplate is all but transparent, which keeps the
-// buttons' window taking the mouse there.
-func (c *captionBar) colors(i int, b captionButton, dark, fluent bool) (back, fore rgba) {
-	fore = rgba{0, 0, 0, 0xE4}
-	if dark {
-		fore = rgba{0xFF, 0xFF, 0xFF, 0xFF}
+// contrastPalette returns the colors of the contrast theme that is on, or
+// nil.
+func contrastPalette() *caption.Contrast {
+	if !highContrastOn() {
+		return nil
 	}
-	back = rgba{0, 0, 0, 1}
-	red := closeRed10
-	if fluent {
-		red = closeRed11
+	color := func(i uintptr) caption.RGBA {
+		c := sysColor(i) // 0x00BBGGRR
+		return caption.RGBA{R: uint8(c), G: uint8(c >> 8), B: uint8(c >> 16), A: 0xFF}
 	}
-	white := rgba{0xFF, 0xFF, 0xFF, 0xFF}
-	hot := i == c.hot && (c.pressed < 0 || c.pressed == i)
-	switch {
-	case !c.w.buttonEnabled(b):
-		fore.a = 0x5C
-	case hot && c.pressed == i && b == buttonClose:
-		back, fore = rgba{red.r, red.g, red.b, 0xCC}, white
-	case hot && b == buttonClose:
-		back, fore = red, white
-	case hot && c.pressed == i:
-		back = rgba{fore.r, fore.g, fore.b, 0x33}
-	case hot:
-		back = rgba{fore.r, fore.g, fore.b, 0x1A}
-	case !c.active:
-		fore.a = 0x72
-	}
-	return back, fore
+	const colorButtonFace, colorButtonText = 15, 18
+	return &caption.Contrast{Face: color(colorButtonFace), Text: color(colorButtonText),
+		Highlight: color(colorHighlight), HighlightText: color(colorHighlightText), Gray: color(colorGrayText)}
 }
 
 // over lays a glyph color of coverage cov (0 to 255) over a backplate, and
 // returns the premultiplied BGRA pixel that UpdateLayeredWindow takes.
-func over(fore rgba, cov uint32, back rgba) uint32 {
-	fa := uint32(fore.a) * cov / 255
-	ba := uint32(back.a) * (255 - fa) / 255
+func over(fore caption.RGBA, cov uint32, back caption.RGBA) uint32 {
+	fa := uint32(fore.A) * cov / 255
+	ba := uint32(back.A) * (255 - fa) / 255
 	channel := func(f, b uint8) uint32 { return (uint32(f)*fa + uint32(b)*ba) / 255 }
-	return (fa+ba)<<24 | channel(fore.r, back.r)<<16 | channel(fore.g, back.g)<<8 | channel(fore.b, back.b)
+	return (fa+ba)<<24 | channel(fore.R, back.R)<<16 | channel(fore.G, back.G)<<8 | channel(fore.B, back.B)
 }
 
 // paint draws the buttons for the window's state and appearance into their
@@ -405,16 +365,19 @@ func (c *captionBar) paint() {
 	procSetTextColor.Call(mask.dc, 0xFFFFFF)
 	maximized := w.IsMaximized()
 	for i, b := range c.shown {
-		g := b.glyph(maximized)
+		g := glyph(b, maximized)
 		r := rect{int32(i) * bw, 0, int32(i+1) * bw, height}
 		procDrawTextW.Call(mask.dc, uintptr(unsafe.Pointer(&g)), 1, uintptr(unsafe.Pointer(&r)), dtCenter|dtVCenter|dtSingleLine|dtNoPrefix)
 	}
 	procSelectObject.Call(mask.dc, old)
 	procGdiFlush.Call()
 
-	dark := w.buttonsDark()
+	state := caption.State{Active: c.active, Dark: w.buttonsDark(), Fluent: face.fluent, Contrast: contrastPalette()}
 	for i, b := range c.shown {
-		back, fore := c.colors(i, b, dark, face.fluent)
+		state.Enabled = w.buttonEnabled(b)
+		state.Hot = i == c.hot && (c.pressed < 0 || c.pressed == i)
+		state.Pressed = c.pressed == i
+		back, fore := caption.Colors(b, state)
 		for y := range height {
 			row := y * width
 			for x := int32(i) * bw; x < int32(i+1)*bw; x++ {

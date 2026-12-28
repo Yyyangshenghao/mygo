@@ -257,8 +257,8 @@ func TestPressCaptionButton(hwnd uintptr, name string) bool {
 			continue
 		}
 		lp := captionButtonPoint(w.caption, i)
-		procSendMessageW.Call(w.caption.buttons, wmNCLButtonDown, b.hitTest(), lp)
-		procSendMessageW.Call(w.caption.buttons, wmNCLButtonUp, b.hitTest(), lp)
+		procSendMessageW.Call(w.caption.buttons, wmNCLButtonDown, uintptr(b.Hit()), lp)
+		procSendMessageW.Call(w.caption.buttons, wmNCLButtonUp, uintptr(b.Hit()), lp)
 		return true
 	}
 	return false

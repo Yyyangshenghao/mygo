@@ -9,6 +9,7 @@ import (
 	"time"
 	"unsafe"
 
+	"github.com/egoist/mygo/internal/caption"
 	"github.com/egoist/mygo/internal/platform"
 )
 
@@ -950,6 +951,9 @@ func (w *window) message(m uint32, wp, lp uintptr) (uintptr, bool) {
 		if badgeApply != nil && w.b.badge != "" {
 			badgeApply(w) // drawn at the new DPI
 		}
+		// Moved to a monitor of another DPI at the size it had, it got no
+		// WM_SIZE.
+		w.layoutControls()
 		return 0, true
 	case wmNCCalcSize:
 		if w.captionless() && wp != 0 && !w.fullScreen {
@@ -1241,7 +1245,7 @@ func (w *window) frameCalcSize(wp, lp uintptr) uintptr {
 		// A rectangle on no monitor keeps the whole window as its client
 		// area, as winit and tao do.
 		if mon, _, _ := procMonitorFromRect.Call(uintptr(unsafe.Pointer(&params.Rgrc[0])), monitorDefaultToNull); mon != 0 {
-			params.Rgrc[0] = monitorWorkArea(mon)
+			params.Rgrc[0] = maximizedClient(monitorInfo(mon))
 		}
 		return 0
 	}
@@ -1260,6 +1264,20 @@ func (w *window) frameCalcSize(wp, lp uintptr) uintptr {
 		params.Rgrc[0] = wr
 	}
 	return 0
+}
+
+// maximizedClient returns the client area of a maximized window without a
+// caption on a monitor: its work area, less the edges where a taskbar that
+// hides itself comes up, which the window would keep away.
+func maximizedClient(mi monitorInfoEx) rect {
+	var hiding [4]bool
+	for edge := range hiding {
+		bar := appBarData{Edge: uint32(edge), Rect: mi.Monitor}
+		bar.Size = uint32(unsafe.Sizeof(bar))
+		r, _, _ := procSHAppBarMessage.Call(abmGetAutoHideBarEx, uintptr(unsafe.Pointer(&bar)))
+		hiding[edge] = r != 0
+	}
+	return rect(caption.MaximizedClient(caption.Rect(mi.Work), hiding))
 }
 
 // sideBorders reports whether a resizable window without a caption keeps
@@ -2073,6 +2091,29 @@ func (w *window) SetAutoHideMenu(v bool) {
 func (w *window) StartDrag() {
 	procReleaseCapture.Call()
 	procSendMessageW.Call(w.hwnd, wmNCLButtonDown, htCaption, 0)
+}
+
+// ShowTitleBarMenu opens the window menu at the pointer, as a right click on
+// a title bar does (platform.TitleBarMenuWindow).
+func (w *window) ShowTitleBarMenu() {
+	menu, _, _ := procGetSystemMenu.Call(w.hwnd, 0)
+	if menu == 0 {
+		return
+	}
+	state := caption.Window{Maximized: w.IsMaximized(), Resizable: w.IsResizable(), Movable: w.movable,
+		Minimizable: w.IsMinimizable(), Maximizable: w.IsMaximizable(), Closable: w.closable}
+	for _, c := range caption.Commands {
+		flags := uintptr(mfByCommand)
+		if !state.Offers(c) {
+			flags |= mfGrayed
+		}
+		procEnableMenuItem.Call(menu, uintptr(c), flags)
+	}
+	var pt point
+	procGetCursorPos.Call(uintptr(unsafe.Pointer(&pt)))
+	if cmd := w.b.trackPopup(menu, w.hwnd, pt, 0, nil); cmd != 0 {
+		procSendMessageW.Call(w.hwnd, wmSysCommand, uintptr(cmd), 0)
+	}
 }
 
 func (w *window) TitleBarDoubleClicked() {

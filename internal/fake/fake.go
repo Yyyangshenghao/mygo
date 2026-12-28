@@ -737,6 +737,8 @@ type Window struct {
 	Opts *platform.WindowOptions
 	// Flyout is how a flyout was placed last.
 	Flyout platform.Flyout
+	// TitleBarMenus counts the calls of ShowTitleBarMenu.
+	TitleBarMenus int
 
 	mu        sync.Mutex
 	active    bool // SetActiveAppearance
@@ -1126,6 +1128,10 @@ func (w *Window) ActiveAppearance() bool   { w.mu.Lock(); defer w.mu.Unlock(); r
 func (w *Window) SetMenu(m *platform.Menu) { w.mu.Lock(); w.menu = m; w.mu.Unlock() }
 func (w *Window) StartDrag()               {}
 func (w *Window) TitleBarDoubleClicked()   {}
+func (w *Window) ShowTitleBarMenu()        { w.TitleBarMenus++ }
+
+// SetTitleBarHeight keeps the height in Opts.
+func (w *Window) SetTitleBarHeight(h int) { w.Opts.TitleBarHeight = h }
 func (w *Window) LoadURL(url string)       { w.mu.Lock(); w.url = url; w.mu.Unlock() }
 func (w *Window) LoadHTML(html, _ string)  { w.addHTML(html) }
 func (w *Window) LoadFile(path, _ string)  { w.mu.Lock(); w.url = "file://" + path; w.mu.Unlock() }

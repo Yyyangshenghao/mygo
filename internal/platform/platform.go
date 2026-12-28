@@ -181,6 +181,20 @@ type WindowStateWindow interface {
 	WindowStateBounds() Rect
 }
 
+// TitleBarMenuWindow is a Window whose system opens a menu at a right click
+// on a title bar, as Windows' window menu.
+type TitleBarMenuWindow interface {
+	// ShowTitleBarMenu opens it at the pointer.
+	ShowTitleBarMenu()
+}
+
+// TitleBarHeightWindow is a Window whose controls fill a hidden title bar
+// (WindowOptions.TitleBarHeight), whose height may change.
+type TitleBarHeightWindow interface {
+	// SetTitleBarHeight changes the height, in DIPs; 0 is the system's.
+	SetTitleBarHeight(h int)
+}
+
 // InputRegionWindow is a window that takes the mouse only where its input
 // region is (macOS, Linux, Windows): SetInputRegion limits it to region,
 // in DIPs from the top-left corner of the content, and lets the mouse

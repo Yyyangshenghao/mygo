@@ -199,8 +199,11 @@ type surface struct {
 	dropTarget uintptr // IDropTarget
 	// dm takes a precision touchpad's scrolling (dmanip.go); nil where
 	// DirectManipulation is missing.
-	dm         *dmViewport
-	access     *uiaTree
+	dm     *dmViewport
+	access *uiaTree
+	// caption is the bar whose buttons the surface stands for, for
+	// assistive technology alone (captionBar.access); nil for the content's.
+	caption    *captionBar
 	dragSource *oleDragSource
 
 	// comp shows the frames drawn in memory in a window without a
@@ -267,6 +270,7 @@ func registerSurfaceClass() {
 
 func newSurface(w *window) *surface {
 	registerSurfaceClass()
+	captionObject = (*captionBar).getObject
 	s := &surface{w: w}
 	s.hwnd = createWindow(0, surfaceClass, "", wsChild|wsVisible|wsClipSiblings, 0, 0, 0, 0, w.hwnd)
 	if s.hwnd == 0 {
@@ -968,6 +972,9 @@ func (s *surface) placeIME() {
 }
 
 func (s *surface) send(ev platform.SurfaceEvent) bool {
+	if s.caption != nil {
+		return s.caption.accessEvent(ev)
+	}
 	if ev.Kind == platform.PointerDown || ev.Kind == platform.SurfaceBlur {
 		s.clientComposition.Reset()
 	}

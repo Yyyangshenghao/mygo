@@ -67,12 +67,12 @@ func copyUTF16(dst []uint16, s string) {
 }
 
 type tray struct {
-	b     *Backend
-	h     platform.TrayHandler
-	id    uint32
-	icon  uintptr
-	tip   string
-	menu  *platform.Menu
+	b      *Backend
+	h      platform.TrayHandler
+	id     uint32
+	icon   uintptr
+	tip    string
+	menu   *platform.Menu
 	added  bool
 	hidden bool
 	// refused is whether the notification area refused the icon's last
@@ -362,7 +362,8 @@ type tpmParams struct {
 }
 
 const (
-	abmGetTaskbarPos = 5
+	abmGetTaskbarPos    = 5
+	abmGetAutoHideBarEx = 11
 	// The edges of a taskbar (ABE_*) besides the bottom, Windows 11's.
 	abeLeft  = 0
 	abeTop   = 1

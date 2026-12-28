@@ -2,7 +2,11 @@
 
 package windows
 
-import "unsafe"
+import (
+	"unsafe"
+
+	"github.com/egoist/mygo/internal/caption"
+)
 
 // A window without a caption, frameless or with a hidden title bar, has no
 // border at the top: frameCalcSize gives the top to the client area, where
@@ -134,7 +138,7 @@ func (w *window) edgeMessage(e uintptr, m uint32, wp, lp uintptr) (uintptr, bool
 				return sideEdgeHit(side, pt.X, pt.Y, client.Right, client.Bottom, corner), true
 			}
 		}
-		return topEdgeHit(pt.X, edge.Right, client.Right, corner), true
+		return uintptr(caption.TopEdge(pt.X, edge.Right, client.Right, corner)), true
 	case wmNCLButtonDown, wmNCLButtonDblClk:
 		// The window resizes from its edge, or a double click on the top
 		// one stretches it to the height of the screen, as from a caption.
@@ -142,21 +146,6 @@ func (w *window) edgeMessage(e uintptr, m uint32, wp, lp uintptr) (uintptr, bool
 		return r, true
 	}
 	return 0, false
-}
-
-// topEdgeHit returns the hit-test code at x, in pixels from the left of
-// the window's client area, on a top edge edgeWidth pixels wide in a
-// client area clientWidth wide: the corner within corner pixels of the
-// left, or of the right where the edge reaches it (no window controls
-// there), and the top elsewhere.
-func topEdgeHit(x, edgeWidth, clientWidth, corner int32) uintptr {
-	switch {
-	case x < corner:
-		return htTopLeft
-	case edgeWidth >= clientWidth && x >= clientWidth-corner:
-		return htTopRight
-	}
-	return htTop
 }
 
 // sideEdgeHit returns the hit-test code at x, y, in pixels from the

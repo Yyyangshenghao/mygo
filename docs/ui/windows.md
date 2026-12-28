@@ -67,6 +67,13 @@ Windows, where they reach it). On macOS, where `b.Left` ends at the zoom
 button, a sidebar under the traffic lights `b.Left + b.ControlsLeft` wide
 leaves as much room after them as before.
 
+A right click on a `DragWindow` element where no context menu opens brings
+up the window's menu on Windows, and the element still moves the window
+under the backdrop of a dialog, whose panel keeps below the window
+controls. On Windows the buttons are as high as `TitleBarHeight`: call
+`win.SetTitleBarHeight(height)` as the title bar's height changes, for
+example with `c.SetZoom`.
+
 In a `Frameless` window, `DragWindow` moves the window and double-clicking
 maximizes it. To handle double-clicks yourself while keeping window
 dragging — for example, creating a new item when double-clicking empty

@@ -486,8 +486,11 @@ type engine struct {
 	snap snapEngine
 	// inline composes a RichText from its runs and lays out the elements
 	// inside it (inline.go, richtext_compose.go), nil until a RichText.
-	inline  inliner
-	dragWin func(id nodeID, clicks int)
+	inline inliner
+	// dragWin takes a press of a button on what moves the window
+	// (Element.DragWindow), id, or 0 for what is at p under a dialog's
+	// backdrop, and reports whether it did. Nil until something does.
+	dragWin func(p Point, id nodeID, button, clicks int) bool
 	// skipTab reports whether Tab passes over a member of a group that is
 	// one stop of Tab (skipsTab), set as the first such group is made, so
 	// that apps without one link none of it.
