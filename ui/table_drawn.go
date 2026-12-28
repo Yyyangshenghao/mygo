@@ -261,6 +261,30 @@ func (tb *TableElement[T, K]) ColumnBounds(col int) (x, w float32, ok bool) {
 	return t.e.absRect(tb.Rows.id).X + box.X, box.W, true
 }
 
+// RowBounds returns where row i is down the window, in DIPs, as the rows
+// are laid out now, whether or not it is in view: its top and its height;
+// false before the table is laid out. What DrawOver paints beside rows
+// goes by it, and scrolls with them: a ScrollState tells where the last
+// frame showed them.
+func (tb *TableElement[T, K]) RowBounds(i int) (y, h float32, ok bool) {
+	if i < 0 || i >= tb.Rows.v.n || !tb.Rows.Valid() || !tb.Rows.v.laid || len(tb.Rows.v.order) == 0 {
+		return 0, 0, false
+	}
+	v, e := tb.Rows.v, tb.t.e
+	near := v.order[0]
+	for _, r := range v.order {
+		if r.i == i {
+			near = r
+			break
+		}
+	}
+	y = e.absRect(v.id).Y + float32(v.top(i)-v.top(near.i))
+	if tb.drawn == nil {
+		return y + near.at, float32(v.height(i)), true
+	}
+	return tb.rowTop(e.scale, y, near), float32(v.height(i)), true
+}
+
 // cellBox returns where column j is across the list's box.
 func (tb *TableElement[T, K]) cellBox(j int) Rect {
 	t := tb.t
@@ -384,7 +408,7 @@ func (tb *TableElement[T, K]) drawRows(p *Painter, box Rect, hover *vrow[T, K]) 
 	st := tb.cellsNow()
 	rows := tb.rowsInView(view.H)
 	if hover != nil {
-		y := tb.rowTop(p, box.Y, hover)
+		y := tb.rowTop(p.scale, box.Y, hover)
 		p.pushClip(view.Intersect(Rect{view.X, y, view.W, v.fixed}), 0)
 		defer p.popClip()
 		rows = []*vrow[T, K]{hover}
@@ -407,7 +431,7 @@ func (tb *TableElement[T, K]) drawRows(p *Painter, box Rect, hover *vrow[T, K]) 
 			bg = tb.look.Stripe
 		}
 		if bg.IsSet() {
-			p.Fill(Rect{view.X, tb.rowTop(p, box.Y, r), view.W, v.fixed}, bg, 0)
+			p.Fill(Rect{view.X, tb.rowTop(p.scale, box.Y, r), view.W, v.fixed}, bg, 0)
 		}
 	}
 	pinned := min(t.frozenW, view.W)
@@ -439,7 +463,7 @@ func (tb *TableElement[T, K]) drawRows(p *Painter, box Rect, hover *vrow[T, K]) 
 	if d.lines.IsSet() {
 		for _, r := range rows {
 			w := thinPixels(p.scale) / p.scale
-			p.Fill(Rect{view.X, tb.rowTop(p, box.Y, r) + v.fixed - w, view.W, w}, d.lines, 0)
+			p.Fill(Rect{view.X, tb.rowTop(p.scale, box.Y, r) + v.fixed - w, view.W, w}, d.lines, 0)
 		}
 	}
 	p.popClip()
@@ -462,10 +486,10 @@ func (tb *TableElement[T, K]) rowsInView(h float32) []*vrow[T, K] {
 // rowTop returns where row r is drawn, in a list whose top is y: whole
 // pixels from where it is with the rows not scrolled, for its text to keep
 // its place between its lines as they scroll.
-func (tb *TableElement[T, K]) rowTop(p *Painter, y float32, r *vrow[T, K]) float32 {
+func (tb *TableElement[T, K]) rowTop(scale, y float32, r *vrow[T, K]) float32 {
 	v := tb.Rows.v
 	_, top, _, _ := v.e.style(v.id).edges()
-	at, s := v.top(r.i), float64(p.scale)
+	at, s := v.top(r.i), float64(scale)
 	return y + top + float32(at-math.Floor((at-float64(r.at-top))*s+0.5)/s)
 }
 
@@ -522,7 +546,7 @@ func (tb *TableElement[T, K]) drawColumn(p *Painter, st *cellsState, rows []*vro
 	bg, fg := tb.blockLook(st.focus)
 	for _, r := range rows {
 		c := d.cell(r.item, j)
-		cy := tb.rowTop(p, y, r)
+		cy := tb.rowTop(p.scale, y, r)
 		cell := Rect{x, cy, w, h}
 		on := tb.rowChosen(r.key) && tb.cellOn(st, j)
 		at := st.cur == j && st.focus && l.ch.sel != nil && l.ch.sel.Peek() == r.key
@@ -678,7 +702,7 @@ func (tb *TableElement[T, K]) drawnRow(r *vrow[T, K]) {
 			parent := e.absRect(v.id)
 			origin := e.absRect(r.node)
 			parent.X += box.X - origin.X
-			parent.Y = box.Y - tb.rowTop(p, 0, r)
+			parent.Y = box.Y - tb.rowTop(p.scale, 0, r)
 			tb.drawRows(p, parent, r)
 		}
 	}
@@ -945,7 +969,9 @@ func (s *tableStrip) windowOver() {
 	s.overAs = s.overs
 	drop := func(id nodeID) {
 		if id != 0 && e.n(id).flags&flagRemoved == 0 {
-			e.detach(id)
+			// The box it leaves, as that of the columns that scroll, would
+			// show what it painted last.
+			e.mark(e.detach(id), dirtyPaint|dirtyAccess)
 			e.retire(id)
 		}
 	}

@@ -478,3 +478,82 @@ func TestDrawnTableHeaders(t *testing.T) {
 		}
 	}
 }
+
+// RowBounds tells where the rows are as they are painted, scrolled in the
+// same frame, in view or not, and so what DrawOver paints keeps to them.
+func TestTableRowBounds(t *testing.T) {
+	for _, drawn := range []bool{true, false} {
+		for _, scale := range []float32{1, 1.5} {
+			var painted, shown float32
+			d := newDrawnPair(drawn, 200, 6, false, false, func(d *drawnPair) {
+				d.tb.Rows.DrawOver(func(p *Painter, r Rect) {
+					y, _, _ := d.tb.RowBounds(5)
+					painted = r.Y + y - d.tb.Rows.LayoutBounds().Y
+					shown = float32(d.tb.Rows.v.top(5) - d.tb.Rows.v.top(d.tb.Rows.v.anchor) - d.tb.Rows.v.off)
+				})
+			})
+			d.tt.SetScale(scale)
+			d.tt.Frame()
+			list := d.tb.Rows.LayoutBounds()
+			for _, dy := range []float32{0, 20, 17, 26, -12} {
+				d.tt.Scroll(Point{300, 200}, 0, dy)
+				d.tt.Frame()
+				if abs32(painted-list.Y-shown) > 0.51/scale {
+					t.Errorf("drawn %v at %v, scrolled by %v: painted over row 5 at %v, which is at %v", drawn, scale, dy, painted, list.Y+shown)
+				}
+				y, h, laid := d.tb.RowBounds(5)
+				at, ok := d.tt.Find(drawnTestText(5, 1))
+				if c, found := d.tt.TableCell(5, 1); found {
+					at, ok = c.Bounds, true
+				}
+				if mid := at.Center().Y; !ok || !laid || abs32(y+h/2-mid) > 1.1 || h != 26 {
+					t.Errorf("drawn %v at %v, scrolled by %v: row 5 at %v %v %v, its cell at %v", drawn, scale, dy, y, h, laid, at)
+				}
+			}
+			top, _, _ := d.tb.RowBounds(5)
+			if far, _, ok := d.tb.RowBounds(150); !ok || abs32(far-top-145*26) > 0.01 {
+				t.Errorf("drawn %v: row 150, out of view, at %v %v, row 5 at %v", drawn, far, ok, top)
+			}
+			if _, _, ok := d.tb.RowBounds(200); ok {
+				t.Error("bounds of a row there is not")
+			}
+		}
+	}
+}
+
+// What CellOver showed goes from the window as at returns none or another
+// row, with nothing else to paint the row again.
+func TestDrawnTableCellOverGoes(t *testing.T) {
+	for _, col := range []int{2, 4} { // pinned, and scrolling
+		testCellOverGoes(t, col)
+	}
+}
+
+func testCellOverGoes(t *testing.T, col int) {
+	t.Helper()
+	at, red := NewSignal(2), style.Hex("#ff0000")
+	d := newDrawnPair(true, 40, 6, true, false, func(d *drawnPair) {
+		d.tb.CellOver(func() (int, int, bool) { return at.Get(), col, at.Get() >= 0 }, func(row, col int) {
+			Box().Style(style.Position(style.Absolute), style.Right(4), style.Top(4), style.Width(16), style.Height(16), style.Background(red))
+		})
+	})
+	d.tt.Frame()
+	shows := func(row int) bool {
+		c, _ := d.tt.TableCell(row, col)
+		p := d.tt.Image().RGBAAt(int(c.Bounds.X+c.Bounds.W-12), int(c.Bounds.Y+12))
+		return p.R == 255 && p.G == 0
+	}
+	if !shows(2) {
+		t.Fatal("nothing over the cell")
+	}
+	at.Set(5)
+	d.tt.Frame()
+	if shows(2) || !shows(5) {
+		t.Errorf("column %d, moved to row 5: over row 2 %v, over row 5 %v", col, shows(2), shows(5))
+	}
+	at.Set(-1)
+	d.tt.Frame()
+	if shows(5) {
+		t.Errorf("column %d: painted still as at returns none", col)
+	}
+}
