@@ -37,6 +37,7 @@ type TableCell struct {
 
 // drawnTable is what a DrawnTable draws its cells by.
 type drawnTable[T any, K comparable] struct {
+	rowHover style.Color
 	// cell returns what the cell of an item and a column shows, as the
 	// function given to Cells last returned it.
 	cell func(item T, col int) TableCell
@@ -114,6 +115,22 @@ type drawnCell struct {
 //	})
 func DrawnTable[T any, K comparable, V ListValue[T]](items V, key func(T) K, columns []TableColumn) *TableElement[T, K] {
 	return newTable(items, key, columns, nil)
+}
+
+// RowHoverColor gives an unselected row of a DrawnTable a hover background.
+func (tb *TableElement[T, K]) RowHoverColor(color style.Color) *TableElement[T, K] {
+	tb.mustDraw("RowHoverColor").rowHover = color
+	tb.t.e.x(tb.Rows.id).drawMemo = &drawMemo{}
+	return tb
+}
+
+// hoverTint returns bg changed as much as hover differs from the window's
+// background: a striped row under the pointer stands out as a plain one.
+func hoverTint(t *Theme, bg, hover style.Color) style.Color {
+	bg, hover = t.Resolve(bg), t.Resolve(hover)
+	page := t.Resolve(t.Background)
+	by := func(c, to, from uint8) uint8 { return uint8(min(max(int(c)+int(to)-int(from), 0), 255)) }
+	return style.RGBA(by(bg.R, hover.R, page.R), by(bg.G, hover.G, page.G), by(bg.B, hover.B, page.B), float32(bg.A)/255)
 }
 
 // startDrawn makes the table one that draws its cells.
@@ -340,6 +357,21 @@ func (tb *TableElement[T, K]) cellOn(st *cellsState, j int) bool {
 
 // drawCells draws the rows in view in box, the list's.
 func (tb *TableElement[T, K]) drawCells(p *Painter, box Rect) {
+	if tb.drawn.rowHover.IsSet() {
+		// The row under the pointer is drawn over its cells: it follows
+		// what changed in them.
+		for _, r := range tb.Rows.v.order {
+			if n := tb.t.e.n(r.node); n.state&stateHover != 0 {
+				n.dirty |= dirtyRedraw
+			}
+		}
+	}
+	tb.drawRows(p, box, nil)
+}
+
+// drawRows draws all visible rows, or just the hovered row over its cached
+// drawing. Hover never invalidates the scrolling surface's drawing.
+func (tb *TableElement[T, K]) drawRows(p *Painter, box Rect, hover *vrow[T, K]) {
 	d, t := tb.drawn, tb.t
 	e, v := t.e, tb.Rows.v
 	if d.cell == nil || len(v.order) == 0 || v.w <= 0 {
@@ -351,6 +383,12 @@ func (tb *TableElement[T, K]) drawCells(p *Painter, box Rect) {
 	rtl := e.rtlAt(v.id)
 	st := tb.cellsNow()
 	rows := tb.rowsInView(view.H)
+	if hover != nil {
+		y := tb.rowTop(p, box.Y, hover)
+		p.pushClip(view.Intersect(Rect{view.X, y, view.W, v.fixed}), 0)
+		defer p.popClip()
+		rows = []*vrow[T, K]{hover}
+	}
 	g, lo, hi := tb.columnsInView()
 	order := t.ord
 
@@ -358,6 +396,8 @@ func (tb *TableElement[T, K]) drawCells(p *Painter, box Rect) {
 	for _, r := range rows {
 		var bg style.Color
 		switch {
+		case hover != nil:
+			bg = d.rowHover
 		case tb.rowChosen(r.key):
 			bg = tb.look.Row
 			if tb.cells == nil {
@@ -390,7 +430,7 @@ func (tb *TableElement[T, K]) drawCells(p *Painter, box Rect) {
 			if rtl {
 				x = view.W - x - g.w[k]
 			}
-			tb.drawColumn(p, &st, rows, order[k], view.X+x, g.w[k], box.Y, rtl)
+			tb.drawColumn(p, &st, rows, order[k], view.X+x, g.w[k], box.Y, rtl, hover != nil)
 		}
 		p.popClip()
 	}
@@ -398,7 +438,8 @@ func (tb *TableElement[T, K]) drawCells(p *Painter, box Rect) {
 	part(fixed, 0, t.frozenN, 0)
 	if d.lines.IsSet() {
 		for _, r := range rows {
-			p.Fill(Rect{view.X, tb.rowTop(p, box.Y, r) + v.fixed - 1, view.W, 1}, d.lines, 0)
+			w := thinPixels(p.scale) / p.scale
+			p.Fill(Rect{view.X, tb.rowTop(p, box.Y, r) + v.fixed - w, view.W, w}, d.lines, 0)
 		}
 	}
 	p.popClip()
@@ -431,7 +472,7 @@ func (tb *TableElement[T, K]) rowTop(p *Painter, y float32, r *vrow[T, K]) float
 // cellHeight is the height of a cell: its row's, less the line under it.
 func (tb *TableElement[T, K]) cellHeight() float32 {
 	if tb.drawn.lines.IsSet() {
-		return tb.Rows.v.fixed - 1
+		return tb.Rows.v.fixed - thinPixels(tb.t.e.scale)/tb.t.e.scale
 	}
 	return tb.Rows.v.fixed
 }
@@ -475,7 +516,7 @@ func (tb *TableElement[T, K]) blockLook(focus bool) (bg, fg style.Color) {
 
 // drawColumn draws the cells of column j of rows, at x and w wide, in a
 // list whose top is y.
-func (tb *TableElement[T, K]) drawColumn(p *Painter, st *cellsState, rows []*vrow[T, K], j int, x, w, y float32, rtl bool) {
+func (tb *TableElement[T, K]) drawColumn(p *Painter, st *cellsState, rows []*vrow[T, K], j int, x, w, y float32, rtl, hover bool) {
 	d, l := tb.drawn, tb.Rows
 	h := tb.cellHeight()
 	bg, fg := tb.blockLook(st.focus)
@@ -502,14 +543,19 @@ func (tb *TableElement[T, K]) drawColumn(p *Painter, st *cellsState, rows []*vro
 			p.Border(cell, border, 1, 0)
 		}
 		if c.Background.IsSet() {
-			p.Fill(cell, c.Background, 0)
+			bg := c.Background
+			if hover {
+				bg = hoverTint(p.e.theme, bg, d.rowHover)
+			}
+			p.Fill(cell, bg, 0)
 		}
 		if d.lines.IsSet() && !(c.Covers && c.Background.IsSet()) {
-			lx := x + w - 1
+			line := thinPixels(p.scale) / p.scale
+			lx := x + w - line
 			if rtl {
 				lx = x
 			}
-			p.Fill(Rect{lx, cy, 1, h}, d.lines, 0)
+			p.Fill(Rect{lx, cy, line, h}, d.lines, 0)
 		}
 		if c.Text == "" {
 			continue
@@ -622,6 +668,20 @@ func (tb *TableElement[T, K]) drawnRow(r *vrow[T, K]) {
 	d, t := tb.drawn, tb.t
 	e := t.e
 	x := e.x(r.node)
+	if d.rowHover.IsSet() {
+		x.onHover = func(bool) { e.mark(r.node, dirtyRedraw) }
+		x.draw = func(p *Painter, box Rect) {
+			if e.n(r.node).state&stateHover == 0 || tb.rowChosen(r.key) {
+				return
+			}
+			v := tb.Rows.v
+			parent := e.absRect(v.id)
+			origin := e.absRect(r.node)
+			parent.X += box.X - origin.X
+			parent.Y = box.Y - tb.rowTop(p, 0, r)
+			tb.drawRows(p, parent, r)
+		}
+	}
 	if tb.cells != nil {
 		tb.cellPresses(r, func() bool { return tb.rowChosen(r.key) })
 	}

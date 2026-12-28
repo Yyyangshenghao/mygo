@@ -240,7 +240,7 @@ func (ed *editor) paintGutterBorder(p *ui.Painter, r ui.Rect) {
 // gutterBorder sizes the separator in pixels inside the snapped text clip.
 func (ed *editor) gutterBorder(boxX, scale float32) (x, width float32) {
 	edge := float32(math.Floor(float64((boxX+ed.gutterW)*scale) + 0.5))
-	pixels := max(1, float32(math.Round(float64(scale))))
+	pixels := max(1, float32(math.Floor(float64(scale))))
 	return (edge - pixels) / scale, pixels / scale
 }
 

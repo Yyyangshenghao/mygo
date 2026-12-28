@@ -338,10 +338,11 @@ func scrollThumb(pos, track, view, content, offset, minLength, maxLengthRatio, i
 // barConf is how a scroll container's bars show (nodeExt.bars): nil for
 // as the theme says, on hover, on both axes.
 type barConf struct {
-	style *ScrollbarStyle
-	inset style.Edges
-	hide  uint8
-	keep  bool
+	style            *ScrollbarStyle
+	reserveX, gutter float32 // requested and laid out space under table rows
+	inset            style.Edges
+	hide             uint8
+	keep             bool
 }
 
 const (
@@ -603,6 +604,10 @@ func (e *engine) barGeometryAt(id nodeID, box Rect, shift Point) scrollGeometry 
 		g.v = Rect{x + (width-thumb)/2, at, thumb, length}
 	}
 	if g.horizontal {
+		if conf != nil && conf.gutter > 0 {
+			width = conf.gutter
+			thumb = min(thumb, width)
+		}
 		track := max(box.W-left-right-corner, 0)
 		x := box.X + left
 		if rtl {
@@ -630,6 +635,28 @@ func (e *engine) hovers(id nodeID) bool {
 		}
 	}
 	return false
+}
+
+// scrollContentClip keeps table rows and their controls out of the bar gutter.
+func (e *engine) scrollContentClip(id nodeID, box Rect) Rect {
+	if x := e.ext[id]; x != nil && x.bars != nil {
+		box.H = max(0, box.H-x.bars.gutter)
+	}
+	return box
+}
+
+// markScrollbar has the bars of id painted again. A container that keeps
+// its drawing (drawMemo) is marked as when only something in it changed,
+// so that its drawing is not made again for them.
+func (e *engine) markScrollbar(id nodeID) {
+	if x := e.ext[id]; x == nil || x.drawMemo == nil || e.painting {
+		e.mark(id, dirtyPaint)
+		return
+	}
+	for p := id; p != 0; p = e.n(p).parent {
+		e.n(p).dirty |= dirtyPaint << 16
+	}
+	e.wake()
 }
 
 // barsShown reports whether the scroll container id shows its bars to
@@ -783,11 +810,11 @@ func (e *engine) overBars(p Point) {
 		return
 	}
 	if old := e.barOver; old != 0 && int(old) < len(e.nodes) && e.n(old).flags&flagRemoved == 0 {
-		e.mark(old, dirtyPaint)
+		e.markScrollbar(old)
 	}
 	e.barOver, e.barOverAxis = id, axis
 	if id != 0 {
-		e.mark(id, dirtyPaint)
+		e.markScrollbar(id)
 	}
 	e.updateCursor()
 }
@@ -974,6 +1001,6 @@ func (e *engine) overflowing(id nodeID) bool {
 // scroll container showing its bars then.
 func (e *engine) barsHover(id nodeID) {
 	if e.overflowing(id) {
-		e.mark(id, dirtyPaint)
+		e.markScrollbar(id)
 	}
 }

@@ -24,6 +24,11 @@ type Theme struct {
 	DisabledOpacity float32
 	// Background fills the window.
 	Background style.Color
+	// DialogBackdrop dims the window behind a dialog. A zero color uses the theme default.
+	DialogBackdrop style.Color
+	// DialogBackdropFade is the independent fade-in of the backdrop.
+	// Zero lets the backdrop follow an explicitly animated panel.
+	DialogBackdropFade time.Duration
 	// Surface is the face of buttons, inputs and other controls;
 	// SurfaceHover and SurfacePressed while hovered or pressed.
 	Surface        style.Color

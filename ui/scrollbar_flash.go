@@ -120,7 +120,7 @@ func (e *engine) wakeBarFlashes() {
 			continue
 		}
 		kept = append(kept, f)
-		e.mark(f.id, dirtyPaint)
+		e.markScrollbar(f.id)
 	}
 	e.barFlashes = kept
 	if !earliest.IsZero() {
@@ -180,11 +180,11 @@ func (e *engine) tickBarFlashes(now time.Time) {
 		}
 		if e.reduceMotion || !now.Before(f.until.Add(barFlashFade)) || e.barsShown(f.id, xe) {
 			if !e.barsShown(f.id, xe) {
-				e.mark(f.id, dirtyPaint)
+				e.markScrollbar(f.id)
 			}
 			continue
 		}
-		e.mark(f.id, dirtyPaint)
+		e.markScrollbar(f.id)
 		e.barFading = true
 		kept = append(kept, f)
 	}

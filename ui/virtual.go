@@ -1206,6 +1206,13 @@ func (v *virtual[T, K]) layout(full bool) {
 	if v.columns != nil {
 		v.columns(w, gapX)
 	}
+	if b := e.ext[v.id].bars; b != nil && (b.reserveX > 0 || b.gutter > 0) {
+		b.gutter = 0
+		if v.side != nil && v.side.room(w) > .5 && w > 0 && b.hide&(barHideAll|barHideX) == 0 {
+			b.gutter = b.reserveX
+			h = max(0, h-b.gutter)
+		}
+	}
 	before := v.content
 	v.w, v.h, v.gap = w, h, gapY
 	if v.spaced > 0 {

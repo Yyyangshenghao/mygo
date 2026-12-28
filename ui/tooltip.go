@@ -592,6 +592,12 @@ func (t *tipState) show(id nodeID, link int, pointer bool) {
 	t.shown, t.link = id, link
 	t.l.anchor = id
 	t.l.place, t.l.follow, t.still = tipPlacement, 0, false
+	for at := id; at != 0; at = e.n(at).parent {
+		if x := e.ext[at]; x != nil && (x.role == RoleToolbar || x.role == RoleTabList) {
+			t.l.place.Side = SideBottom
+			break
+		}
+	}
 	if tp, ok := t.places[id]; ok && tp.gen == e.n(id).gen && link < 0 {
 		if tp.set {
 			t.l.place = tp.place

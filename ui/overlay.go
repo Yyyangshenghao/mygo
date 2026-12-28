@@ -144,7 +144,7 @@ func expands(el Element, open func() bool) {
 // its panel; backdropBase is a DialogBase's backdrop, which centers its
 // panel.
 func backdropStyle() style.Attr {
-	return style.Of(style.Align(style.Center), style.Justify(style.Center), style.Padding(dialogMargin), style.Background(style.RGBA(0, 0, 0, 0.4)))
+	return style.Of(style.Align(style.Center), style.Justify(style.Center), style.Padding(dialogMargin))
 }
 
 func backdropBase() style.Attr {
@@ -314,9 +314,24 @@ func dialogPanel(c *Context, l *layer, look bool, fn func(back, panel Element)) 
 		}
 		back.baseStyle(backdrop())
 		l.panel = panel.id
+		duration := c.e.theme.DialogBackdropFade
+		if look {
+			opacity := func() float32 { return 1 }
+			if duration > 0 {
+				fade := NewAnimated(0, Animation{Duration: duration, Ease: Linear})
+				fade.Set(1)
+				opacity = fade.Get
+			}
+			back.Style(style.Background(func() style.Color {
+				color := c.Theme().DialogBackdrop
+				if !color.IsSet() {
+					color = style.RGBA(0, 0, 0, 0.4)
+				}
+				return color.Alpha(opacity())
+			}))
+		}
 		panel.Children(func() { fn(back, panel) })
-		if m := c.e.motion; m != nil {
-			// The backdrop fades in and out as the panel comes and goes.
+		if m := c.e.motion; m != nil && (!look || duration == 0) {
 			if fade, ok := m.fadeWith(c.e.style(panel.id)); ok {
 				back.baseStyle(backdrop(), fade)
 			}

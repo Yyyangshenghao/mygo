@@ -134,6 +134,25 @@ func TestCodeEditorGutterBorderAtFractionalZoom(t *testing.T) {
 	wantGutterPixel(t, img, 68, 30, white)
 }
 
+// The separator is as thick as the other lines of one DIP: rounded down.
+func TestCodeEditorGutterBorderThickness(t *testing.T) {
+	white, red := style.RGB(255, 255, 255), style.RGB(255, 0, 0)
+	st := &State{Buffer: NewBuffer("x"), Theme: &Theme{Background: white, GutterBorder: red}}
+	tt := newTester(func() { View(st).Style(fillStyle) }, 300, 120)
+	for _, scale := range []float32{1, 1.25, 1.5, 1.75, 2} {
+		tt.SetScale(scale)
+		img, n := tt.Image(), 0
+		for x := range img.Bounds().Dx() {
+			if c := img.RGBAAt(x, int(100*scale)); c.R == 255 && c.G == 0 {
+				n++
+			}
+		}
+		if n != int(scale) {
+			t.Errorf("scale %v: the separator is %d pixels thick", scale, n)
+		}
+	}
+}
+
 func TestDiffViewerGutterBorderKeepsChangeMarks(t *testing.T) {
 	white, green, red := style.RGB(255, 255, 255), style.RGB(0, 255, 0), style.RGB(255, 0, 0)
 	d := &DiffState{

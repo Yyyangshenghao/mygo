@@ -224,6 +224,7 @@ type nodeExt struct {
 	onMenu    func(at Point, keys bool)
 	menuPress func(target nodeID)
 	draw      func(p *Painter, r Rect)
+	drawMemo  *drawMemo
 	drawOver  func(p *Painter, r Rect)
 	// scroll is the offset of a scroll container, content the size of what
 	// it scrolls.
@@ -1097,6 +1098,33 @@ func (e *engine) setStyle(id nodeID, s uint32) {
 	e.restyle(id)
 }
 
+// thinned is style r with its borders and sizes of one DIP as wide as the
+// painter draws a thin line, in whole pixels, so that nothing is left
+// beside a line where a DIP is not.
+func (e *engine) thinned(r uint32) uint32 {
+	if e.scale <= 0 || thinPixels(e.scale) == e.scale {
+		return r
+	}
+	s := e.styles.get(r)
+	t, rr, b, l := s.borders()
+	if t != 1 && rr != 1 && b != 1 && l != 1 && s.Width != 1 && s.Height != 1 && s.MinWidth != 1 && s.MinHeight != 1 {
+		return r
+	}
+	width := thinPixels(e.scale) / e.scale
+	m := *s
+	for _, v := range []*float32{&m.BorderWidth, &m.Borders.Top, &m.Borders.Right, &m.Borders.Bottom, &m.Borders.Left} {
+		if *v == 1 {
+			*v = width
+		}
+	}
+	for _, v := range []*style.Length{&m.Width, &m.Height, &m.MinWidth, &m.MinHeight} {
+		if *v == 1 {
+			*v = style.Length(width)
+		}
+	}
+	return e.styles.internp(&m)
+}
+
 // restyle resolves the style of id with its states, and marks what the
 // change needs.
 func (e *engine) restyle(id nodeID) {
@@ -1121,6 +1149,7 @@ func (e *engine) restyle(id nodeID) {
 			r = e.dimDisabled(id, r)
 		}
 	}
+	r = e.thinned(r)
 	if r == n.rstyle {
 		return
 	}

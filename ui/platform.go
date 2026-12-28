@@ -47,7 +47,7 @@ func (e *engine) clipOf(id nodeID) Rect {
 			continue
 		}
 		if st := e.style(p); st.clips() {
-			clip = clip.Intersect(st.clipTo(e.absRect(p)))
+			clip = clip.Intersect(e.scrollContentClip(p, st.clipTo(e.absRect(p))))
 		}
 	}
 	return clip
@@ -65,7 +65,7 @@ func (e *engine) shownClip(id nodeID) Rect {
 			continue
 		}
 		if st := e.style(p); st.clips() {
-			clip = clip.Intersect(e.posedRect(p, st.clipTo(e.absRect(p))))
+			clip = clip.Intersect(e.posedRect(p, e.scrollContentClip(p, st.clipTo(e.absRect(p)))))
 		}
 	}
 	return clip

@@ -400,7 +400,7 @@ func (e *engine) accessTreeIn(t *platform.AccessTree, tell bool) {
 			}
 		}
 		if st := e.style(id); n.kind != kindGroup && st.clips() {
-			clip = clip.Intersect(st.clipTo(e.innerBox(id)))
+			clip = clip.Intersect(e.scrollContentClip(id, st.clipTo(e.innerBox(id))))
 		}
 		if x != nil && x.accessIn != nil {
 			// The nodes it adds show inside it.

@@ -217,7 +217,7 @@ func (s *splitState) gripSize() float32 {
 	if s.handle > 0 {
 		g = s.handle
 	}
-	return max(g, s.gap)
+	return max(g, s.between())
 }
 
 // Limits gives the panes a minimum and a maximum size, in DIPs: the
@@ -336,7 +336,7 @@ func split(c *Context, size *Signal[float32], first, second func(), vertical, pe
 // so that increasing it moves it toward the end, within the room the
 // panes share as last laid out.
 func (s *splitState) access(n *platform.AccessNode) {
-	l, total, gap := s.limits(), s.total(), s.gap
+	l, total, gap := s.limits(), s.total(), s.between()
 	at, lo, hi := s.shown(), l.fit(0, total, gap, splitMinPane), l.fit(total, total, gap, splitMinPane)
 	if s.second {
 		// The first pane's, which takes what the second leaves.
@@ -393,6 +393,15 @@ func (s *splitState) along(v float32) [2]style.Attr {
 	return [2]style.Attr{style.Width(v), style.NoShrink(true)}
 }
 
+// between is the room between the panes: the gap, or the divider's line as
+// thick as it is laid out (thinned).
+func (s *splitState) between() float32 {
+	if s.gap == 1 && s.e.scale > 0 {
+		return thinPixels(s.e.scale) / s.e.scale
+	}
+	return s.gap
+}
+
 // layout lays the split out anew for its size, limits or gap: its
 // panes are sized in the room it is given (fit).
 func (s *splitState) layout() {
@@ -425,7 +434,7 @@ func (s *splitState) measureContent(maxW, maxH float32) (float32, float32) {
 	if s.vertical {
 		w = max(w, sw)
 	} else {
-		w += s.gap + sw
+		w += s.between() + sw
 	}
 	room := maxW
 	if room >= inf {
@@ -438,7 +447,7 @@ func (s *splitState) measureContent(maxW, maxH float32) (float32, float32) {
 	}
 	h, sh := e.contentHeight(rest, e.style(rest), left), e.contentHeight(sized, e.style(sized), at)
 	if s.vertical {
-		h += s.gap + sh
+		h += s.between() + sh
 	} else {
 		h = max(h, sh)
 	}
@@ -512,7 +521,7 @@ func (s *splitState) size1(pane nodeID, along [2]style.Attr) {
 func (s *splitState) rest(at, room float32) float32 {
 	l := s.limitsIn(room)
 	lo := max(l.SecondMin, splitMinPane)
-	v := max(room-s.gap-at, lo)
+	v := max(room-s.between()-at, lo)
 	if l.SecondMax > 0 {
 		v = min(v, max(l.SecondMax, lo))
 	}
@@ -528,27 +537,27 @@ func (s *splitState) shown() float32 { return s.shownIn(s.total()) }
 func (s *splitState) shownIn(total float32) float32 {
 	v := s.size.Peek()
 	if s.percent {
-		if total <= s.gap {
+		if total <= s.between() {
 			return 0
 		}
-		v = min(max(v, 0), 100) / 100 * (total - s.gap)
+		v = min(max(v, 0), 100) / 100 * (total - s.between())
 	}
 	if total <= 0 {
 		return v
 	}
-	return s.limitsIn(total).fit(v, total, s.gap, splitMinPane)
+	return s.limitsIn(total).fit(v, total, s.between(), splitMinPane)
 }
 
 // set sets the size of the pane the size measures to v DIPs, within the
 // room and the limits.
 func (s *splitState) set(v float32) {
 	total := s.total()
-	v = s.limits().fit(v, total, s.gap, splitMinPane)
+	v = s.limits().fit(v, total, s.between(), splitMinPane)
 	if s.percent {
-		if total <= s.gap {
+		if total <= s.between() {
 			return
 		}
-		v = v * 100 / (total - s.gap)
+		v = v * 100 / (total - s.between())
 	}
 	setByUser(s.e, s.box, s.size, v)
 }
@@ -607,7 +616,7 @@ func (s *splitState) pointer(ev PointerEvent) {
 			if s.percent {
 				v = min(max(v, 0), 100)
 			} else {
-				v = s.limits().fit(v, 0, s.gap, splitMinPane)
+				v = s.limits().fit(v, 0, s.between(), splitMinPane)
 			}
 			setByUser(e, s.box, s.size, v)
 			return
@@ -635,7 +644,7 @@ func (s *splitState) pointer(ev PointerEvent) {
 // can't be.
 func (s *splitState) placeGrip() {
 	grip := s.gripSize()
-	back := (s.gap - grip) / 2
+	back := (s.between() - grip) / 2
 	st := style.Of(style.Position(style.Absolute), style.Left(0), style.Width(grip), style.Top(0), style.Bottom(0), style.X(back), style.Cursor(style.CursorResizeEW))
 	if s.vertical {
 		st = style.Of(style.Position(style.Absolute), style.Top(0), style.Height(grip), style.Left(0), style.Right(0), style.Y(back), style.Cursor(style.CursorResizeNS))

@@ -142,6 +142,13 @@ func (e *engine) setSize(w, h, scale float32) {
 	}
 	if scale != e.scale {
 		e.scale = scale
+		// Lines of one DIP take another width (thinned).
+		for i := 1; i < len(e.nodes); i++ {
+			id := nodeID(i)
+			if n := e.n(id); n.flags&flagRemoved == 0 && n.style != 0 {
+				e.restyle(id)
+			}
+		}
 		e.markAll(dirtyPaint)
 	}
 	if w == e.width && h == e.height && (e.scaleSig == nil || e.scaleSig.Peek() == windowScale) {

@@ -889,7 +889,11 @@ func (p *Painter) paintSelf(id nodeID, x, y float32, childPrev, start [3]int32, 
 	if xe != nil && xe.draw != nil {
 		p.at = id
 		from, spilled := len(p.s.Ops), e.spilled()
-		xe.draw(p, box)
+		if xe.drawMemo == nil {
+			xe.draw(p, box)
+		} else {
+			p.memoDraw(id, box, xe, childPrev, start, prevOK)
+		}
 		p.drawnInk(id, box, from, spilled, true)
 	}
 	if n.kind == kindText {
@@ -929,6 +933,7 @@ func (p *Painter) paintSelf(id nodeID, x, y float32, childPrev, start [3]int32, 
 			// Along one axis, as far as the other reaches, square.
 			inner, innerRadii = st.clipTo(inner), [4]float32{}
 		}
+		inner = e.scrollContentClip(id, inner)
 		p.pushClipRadii(inner, innerRadii)
 	}
 	outer, outerXF, outerStretch := p.clip, p.xf, p.stretch
@@ -936,7 +941,7 @@ func (p *Painter) paintSelf(id nodeID, x, y float32, childPrev, start [3]int32, 
 	var stretchM scene.Affine
 	stretching := false
 	if clips {
-		p.clip = p.clip.Intersect(st.clipTo(box))
+		p.clip = p.clip.Intersect(e.scrollContentClip(id, st.clipTo(box)))
 		if xe := e.ext[id]; xe != nil {
 			sx, sy = xe.scrollX+xe.overX, xe.scrollY+xe.overY
 			if !p.xf.Set && p.scale > 0 {
@@ -996,6 +1001,38 @@ func (p *Painter) paintSelf(id nodeID, x, y float32, childPrev, start [3]int32, 
 	}
 	p.focusRing(id, box, st)
 	return kids
+}
+
+// drawMemo remembers a custom drawing's spans relative to its node, so
+// painting changed children need not redraw the drawing underneath them.
+type drawMemo struct {
+	span       node
+	box, clip  Rect
+	scale      float32
+	lcd, valid bool
+}
+
+func (p *Painter) memoDraw(id nodeID, box Rect, x *nodeExt, prev, start [3]int32, prevOK bool) {
+	m := x.drawMemo
+	e := p.e
+	at := [3]int32{int32(len(p.s.Ops)), int32(len(p.s.Glyphs)), int32(len(p.s.Stops))}
+	lcd := p.lcdAt(box)
+	cacheable := !p.copying && !p.xf.Set && p.opacity == 1
+	if cacheable && p.reuse && prevOK && m.valid && m.box == box &&
+		m.clip == p.clip && m.scale == p.scale && m.lcd == lcd &&
+		e.n(id).dirty&(dirtyPaint|dirtyRedraw|dirtyWindow|dirtyLayout) == 0 {
+		p.copy(&m.span, prev)
+		p.s.Keep(at[0], prev[0]+m.span.opA, m.span.opN)
+	} else {
+		spilled, fleeting := e.spilled(), e.text.TransientUses()
+		x.draw(p, box)
+		m.valid = cacheable && spilled == e.spilled() && fleeting == e.text.TransientUses()
+	}
+	m.box, m.clip, m.scale, m.lcd = box, p.clip, p.scale, lcd
+	m.span.opA, m.span.glA, m.span.stA = at[0]-start[0], at[1]-start[1], at[2]-start[2]
+	m.span.opN = int32(len(p.s.Ops)) - at[0]
+	m.span.glN = int32(len(p.s.Glyphs)) - at[1]
+	m.span.stN = int32(len(p.s.Stops)) - at[2]
 }
 
 // paintKids paints the children of id, which are at (ox, oy), and its
@@ -1279,7 +1316,16 @@ func (p *Painter) fillStyled(r Rect, radii [4]float32, bg style.Color, st *cstyl
 }
 
 // borderWidth is the width of a border bw DIPs wide, in whole pixels.
-func (p *Painter) borderWidth(bw float32) float32 { return max(round(bw*p.scale), 1) }
+func (p *Painter) borderWidth(bw float32) float32 {
+	if bw == 1 {
+		return thinPixels(p.scale)
+	}
+	return max(round(bw*p.scale), 1)
+}
+
+func thinPixels(scale float32) float32 {
+	return max(float32(math.Floor(float64(scale))), 1)
+}
 
 // borders is borderWidth of each side's width; a side of none has none.
 func (p *Painter) borders(w [4]float32) [4]float32 {
@@ -1512,6 +1558,9 @@ func (p *Painter) insetShadow(box Rect, radii [4]float32, bw [4]float32, sh styl
 
 // Line paints a horizontal or vertical line from (x0, y0) to (x1, y1).
 func (p *Painter) Line(x0, y0, x1, y1, width float32, c style.Color) {
+	if width == 1 {
+		width = thinPixels(p.scale) / p.scale
+	}
 	r := Rect{min(x0, x1), min(y0, y1), abs32(x1 - x0), abs32(y1 - y0)}
 	if r.W < r.H {
 		r.X -= width / 2

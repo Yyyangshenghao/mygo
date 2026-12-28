@@ -622,6 +622,15 @@ func (tb *TableElement[T, K]) Columns(layout *Signal[TableLayout]) *TableElement
 	return tb
 }
 
+// HorizontalScrollbarGutter reserves width DIPs below the rows when the
+// horizontal scrollbar is needed. The track occupies that reserved space.
+func (tb *TableElement[T, K]) HorizontalScrollbarGutter(width float32) *TableElement[T, K] {
+	e, id := tb.t.e, tb.Rows.id
+	e.barsOf(id).reserveX = max(width, 0)
+	e.mark(id, dirtyWindow|dirtyPaint|dirtyAccess)
+	return tb
+}
+
 // VirtualColumns makes each row only the cells of the columns in view, and
 // those near them, as the rows themselves are: for tables of many
 // columns, as a spreadsheet's. It needs every column to have a width; a
